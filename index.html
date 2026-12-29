@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Star Words</title>
-<meta name="claude:search" content="Star Words is a fill-in-the-blank silly story game for kids, in the style of classic word-substitution party games. A player picks Classic or Kids mode, answers ten to twelve word prompts, and then reads the finished story or has the device read it aloud. One hundred stories across ten topics, drawn at random, with a retro-space look in purple, cyan, magenta and lime.">
+<meta name="claude:search" content="Star Words is a fill-in-the-blank silly story game for kids, in the style of classic word-substitution party games. A player picks Classic or Kids mode, answers ten to twelve word prompts, and then reads the finished story or has the device read it aloud. One hundred stories across ten topics, drawn at random, with a plain dark space look with cyan and lime accents.">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -12,22 +12,22 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Star Words">
 <meta name="theme-color" content="#0b0618">
-<link href="https://fonts.googleapis.com/css2?family=Chewy&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b0618;--panel:#1a0f38;--line:#3b2a78;--ink:#f3eeff;--dim:#b3a6dc;--cyan:#00e5ff;--mag:#ff3df0;--lime:#c6ff3d}
+:root{--bg:#090912;--fill:#151528;--line:#2a2a48;--ink:#eeeef6;--dim:#8d8eab;--cyan:#4de2ff;--lime:#c8ff5a;--mag:#ff5ad6}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;min-height:100%}
-body{font-family:"Chewy","Trebuchet MS",system-ui,sans-serif;color:var(--ink);letter-spacing:.02em;
-  background:radial-gradient(ellipse at 20% 10%,#4a1a7a55,transparent 55%),radial-gradient(ellipse at 85% 80%,#0a4a7a55,transparent 55%),var(--bg);background-attachment:fixed}
-button{font:inherit;color:inherit;cursor:pointer;border:0;letter-spacing:inherit}
-#stars{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-main{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:20px 18px 40px;min-height:100vh;display:flex;flex-direction:column}
-.screen{display:none;flex-direction:column;flex:1}
-.screen.on{display:flex}
-.btn{border-radius:16px;padding:14px 18px;font-size:1.3rem;background:var(--panel);border:2px solid var(--line);transition:transform .08s}
-.btn:active{transform:scale(.96)}
-.btn[disabled]{opacity:.35}
-.btn.go{background:var(--lime);border-color:var(--lime);color:#1a2600}
+html,body{margin:0}
+body{font-family:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+#stars{position:fixed;top:0;left:0;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:14px 16px 28px}
+.screen{display:none}
+.screen.on{display:block}
+.btn{border-radius:12px;padding:13px 16px;font-size:1.05rem;font-weight:500;background:var(--fill);border:1px solid var(--line)}
+.btn:active{opacity:.7}
+.btn.go{background:var(--lime);border-color:var(--lime);color:#141a00;font-weight:700}
+.link{color:var(--dim);font-size:.95rem;padding:8px 2px}
+.link[disabled]{opacity:.3}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -37,82 +37,72 @@ main{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:20px 18px
 
 <!-- Home -->
 <style>
-#home{align-items:center;justify-content:center;text-align:center;gap:14px}
-#saucer{width:150px;animation:bob 3.2s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-12px) rotate(-3deg)}}
-h1{font-size:3.6rem;margin:0;font-weight:400;color:var(--cyan);text-shadow:0 0 18px #00e5ff88,3px 3px 0 var(--mag)}
-#home p{color:var(--dim);font-size:1.15rem;margin:0 0 8px}
-.mode{width:100%;text-align:left;display:block;padding:16px 20px}
-.mode b{display:block;font-weight:400;font-size:1.7rem}
-.mode span{font-family:system-ui,sans-serif;font-size:.95rem;color:var(--dim);letter-spacing:0}
-#mKids b{color:var(--lime)}#mClassic b{color:var(--mag)}
+#home.on{display:flex;flex-direction:column;justify-content:center;min-height:calc(100vh - 42px);min-height:calc(100dvh - 42px);gap:12px}
+h1{font-size:2.9rem;line-height:1;margin:0 0 22px;font-weight:700;letter-spacing:-.03em}
+h1 span{color:var(--cyan)}
+#home .btn{text-align:left;font-size:1.25rem;padding:18px 18px;display:flex;justify-content:space-between}
+#home .btn::after{content:"\2192";color:var(--dim)}
 </style>
 <section id="home" class="screen on">
-  <svg id="saucer" viewBox="0 0 160 100" aria-hidden="true">
-    <ellipse cx="80" cy="92" rx="40" ry="5" fill="#00e5ff22"/>
-    <path d="M45 52a35 30 0 0 1 70 0z" fill="#ff3df0" opacity=".9"/>
-    <ellipse cx="80" cy="56" rx="62" ry="18" fill="#00e5ff"/>
-    <ellipse cx="80" cy="52" rx="62" ry="14" fill="#7af3ff"/>
-    <circle cx="38" cy="58" r="5" fill="#c6ff3d"/><circle cx="66" cy="64" r="5" fill="#c6ff3d"/>
-    <circle cx="94" cy="64" r="5" fill="#c6ff3d"/><circle cx="122" cy="58" r="5" fill="#c6ff3d"/>
-  </svg>
-  <h1>Star Words</h1>
-  <p>Fill in the blanks. Get a very silly story.</p>
-  <button class="btn mode" id="mKids"><b>Kids</b><span>Hints, word ideas, and a surprise button</span></button>
-  <button class="btn mode" id="mClassic"><b>Classic</b><span>Just the prompts. Noun, verb, adjective.</span></button>
+  <h1>Star<span>&#9733;</span>Words</h1>
+  <button class="btn" id="mKids">Kids</button>
+  <button class="btn" id="mClassic">Classic</button>
 </section>
 
-<!-- Word prompts -->
+<!-- Word prompts. Everything sits in the top third of the screen so the phone keyboard does not cover the controls. -->
 <style>
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
-.chip{font-size:.95rem;padding:4px 12px;border-radius:99px;background:#ff3df022;border:1px solid var(--mag);color:var(--mag)}
-.link{background:none;color:var(--dim);font-size:1rem;padding:6px;text-decoration:underline}
-#pTitle{font-size:1.5rem;margin:4px 0 12px;color:var(--cyan)}
-#bar{height:10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--lime));transition:width .2s}
-#count{color:var(--dim);margin:8px 0 22px;font-size:1rem}
-#label{font-size:2.3rem;line-height:1.1;margin:0;color:var(--lime)}
-#hint{font-family:system-ui,sans-serif;letter-spacing:0;color:var(--dim);font-size:1.05rem;margin:8px 0 0;min-height:1.4em}
-#word{width:100%;margin-top:16px;font:inherit;font-size:1.7rem;color:var(--ink);background:#0b061899;border:2px solid var(--cyan);border-radius:16px;padding:12px 16px;outline:none;box-shadow:0 0 14px #00e5ff33}
-#ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-#ideas button{font-size:1.1rem;padding:8px 14px;border-radius:99px;background:var(--panel);border:2px solid var(--line)}
-#ideas .dice{border-color:var(--mag);color:var(--mag)}
-.nav{display:flex;gap:10px;margin-top:auto;padding-top:26px}
-.nav .go{flex:1}
+.top{display:flex;justify-content:space-between;align-items:center}
+#count{color:var(--dim);font-size:.95rem;font-variant-numeric:tabular-nums}
+#bar{height:3px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0 14px}
+#bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .2s}
+#pTitle{color:var(--dim);font-size:.9rem;margin-bottom:4px}
+#label{font-size:1.7rem;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.02em}
+#hint{color:var(--dim);font-size:.95rem;margin:4px 0 0}
+#hint:empty{display:none}
+.entry{display:flex;gap:8px;margin-top:12px}
+#word{flex:1;min-width:0;font:inherit;font-size:1.15rem;color:var(--ink);background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:12px 14px;outline:none}
+#word:focus{border-color:var(--cyan)}
+#next{padding:12px 20px}
+#next[disabled]{opacity:.35}
+#ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#ideas button{font-size:.95rem;padding:8px 13px;border-radius:99px;background:var(--fill);border:1px solid var(--line)}
+#ideas .dice{color:var(--cyan);border-color:#4de2ff66}
 </style>
 <section id="ask" class="screen">
-  <div class="top"><span class="chip" id="pTopic"></span><button class="link" id="skip">Different story</button></div>
-  <div id="pTitle"></div>
+  <div class="top"><button class="link" id="back">Back</button><span id="count"></span><button class="link" id="skip">Skip</button></div>
   <div id="bar"><i></i></div>
-  <div id="count"></div>
+  <div id="pTitle"></div>
   <h2 id="label"></h2>
   <p id="hint"></p>
-  <input id="word" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="40" aria-labelledby="label">
+  <div class="entry">
+    <input id="word" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="40" aria-labelledby="label">
+    <button class="btn go" id="next">Next</button>
+  </div>
   <div id="ideas"></div>
-  <div class="nav"><button class="btn" id="back">Back</button><button class="btn go" id="next">Next</button></div>
 </section>
 
 <!-- Finished story -->
 <style>
-#sTitle{font-size:2.2rem;margin:6px 0 14px;font-weight:400;color:var(--cyan);text-shadow:2px 2px 0 var(--mag)}
-#text{font-family:Georgia,"Times New Roman",serif;letter-spacing:0;font-size:1.3rem;line-height:1.75;background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:18px 20px;margin:0}
-#text .w{font-family:"Chewy",system-ui,sans-serif;color:var(--lime);letter-spacing:.02em;border-bottom:2px dotted #c6ff3d77}
-#text .s.now{background:#00e5ff22;border-radius:6px}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+#sTopic{color:var(--dim);font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;margin-top:6px}
+#sTitle{font-size:1.8rem;line-height:1.1;margin:4px 0 14px;font-weight:700;letter-spacing:-.02em}
+#text{font-size:1.15rem;line-height:1.7;margin:0}
+#text .w{color:var(--lime);font-weight:500}
+#text .s.now{background:#4de2ff22;border-radius:4px;box-shadow:0 0 0 3px #4de2ff22}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px}
 .acts .wide{grid-column:1/-1}
-#say{background:var(--cyan);border-color:var(--cyan);color:#00262b}
-#nosay{font-family:system-ui,sans-serif;letter-spacing:0;color:var(--dim);font-size:.9rem;text-align:center;display:none}
+#nosay{color:var(--dim);font-size:.9rem;display:none}
+#homeBtn{justify-self:center}
 </style>
 <section id="story" class="screen">
-  <div class="top"><span class="chip" id="sTopic"></span></div>
+  <div id="sTopic"></div>
   <h2 id="sTitle"></h2>
   <p id="text"></p>
   <div class="acts">
-    <button class="btn wide" id="say">Read it to me</button>
+    <button class="btn go wide" id="say">Read aloud</button>
     <div id="nosay" class="wide">This browser cannot read aloud.</div>
-    <button class="btn go" id="again">New story</button>
-    <button class="btn" id="redo">Same story, new words</button>
-    <button class="btn wide" id="homeBtn">Home</button>
+    <button class="btn" id="again">New story</button>
+    <button class="btn" id="redo">Replay</button>
+    <button class="link wide" id="homeBtn">Home</button>
   </div>
 </section>
 
@@ -302,21 +292,20 @@ function startStory(index) {
 function renderPrompt() {
   const s = STORIES[state.story], type = TYPES[s.prompts[state.pos]], kids = state.mode === 'kids';
   const total = s.prompts.length;
-  $('pTopic').textContent = s.topic;
   $('pTitle').textContent = s.title;
   $('bar').firstElementChild.style.width = (100 * state.pos / total) + '%';
-  $('count').textContent = 'Word ' + (state.pos + 1) + ' of ' + total;
+  $('count').textContent = (state.pos + 1) + ' / ' + total;
   $('label').textContent = type.c;
   $('hint').textContent = kids ? type.h : '';
   $('word').value = state.answers[state.pos] || '';
   $('back').disabled = state.pos === 0;
-  $('next').textContent = state.pos === total - 1 ? 'Show my story' : 'Next';
+  $('next').textContent = state.pos === total - 1 ? 'Done' : 'Next';
   const ideas = $('ideas');
   ideas.textContent = '';
   if (kids) {
     const bank = type.w.slice().sort(() => Math.random() - .5).slice(0, 4);
     for (const w of bank) addIdea(w, w, '');
-    addIdea('Surprise me', null, 'dice');
+    addIdea('Random', null, 'dice');
   }
   syncNext();
   if (!kids) $('word').focus();
@@ -400,7 +389,7 @@ function startReading() {
   synth.cancel();
   queue = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
   reading = true;
-  $('say').textContent = 'Stop reading';
+  $('say').textContent = 'Stop';
   speakNext();
 }
 
@@ -424,7 +413,7 @@ function stopReading() {
   queue = [];
   if (synth) synth.cancel();
   for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
-  $('say').textContent = 'Read it to me';
+  $('say').textContent = 'Read aloud';
 }
 
 if (!synth || !window.SpeechSynthesisUtterance) { $('say').style.display = 'none'; $('nosay').style.display = 'block'; }
@@ -443,27 +432,16 @@ $('redo').onclick = () => startStory(state.story);
 $('homeBtn').onclick = () => show('home');
 window.addEventListener('pagehide', stopReading);
 
-// Twinkling starfield.
+// Static starfield, drawn once at screen size so that keyboard and toolbar resizes do not move the stars.
 (function stars() {
   const c = $('stars'), g = c.getContext('2d');
-  let pts = [];
-  const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  function size() {
-    c.width = innerWidth; c.height = innerHeight;
-    pts = Array.from({length: 90}, () => ({x: Math.random() * c.width, y: Math.random() * c.height, r: Math.random() * 1.4 + .4, p: Math.random() * 6.3, s: Math.random() * .002 + .0006}));
-    draw(0);
+  const w = Math.max(screen.width, innerWidth), h = Math.max(screen.height, innerHeight);
+  c.width = w; c.height = h;
+  for (let n = 0; n < 70; n++) {
+    g.globalAlpha = Math.random() * .45 + .1;
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(Math.random() * w, Math.random() * h, Math.random() * .9 + .3, 0, 6.3); g.fill();
   }
-  function draw(t) {
-    g.clearRect(0, 0, c.width, c.height);
-    for (const p of pts) {
-      g.globalAlpha = .35 + .65 * Math.abs(Math.sin(p.p + t * p.s));
-      g.fillStyle = p.r > 1.5 ? '#7af3ff' : '#fff';
-      g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.3); g.fill();
-    }
-    if (!still) requestAnimationFrame(draw);
-  }
-  addEventListener('resize', size);
-  size();
 })();
 
 // Restores a game in progress when the page reloads under a new version.
