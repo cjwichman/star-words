@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Words</title>
+<meta name="claude:search" content="Star Words is a fill-in-the-blank silly story game for kids, in the style of classic word-substitution party games. A player picks Classic or Kids mode, answers ten to twelve word prompts, and then reads the finished story or has the device read it aloud. One hundred stories across ten topics, drawn at random, with a retro-space look in purple, cyan, magenta and lime.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Star Words">
+<meta name="theme-color" content="#0b0618">
+<link href="https://fonts.googleapis.com/css2?family=Chewy&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0618;--panel:#1a0f38;--line:#3b2a78;--ink:#f3eeff;--dim:#b3a6dc;--cyan:#00e5ff;--mag:#ff3df0;--lime:#c6ff3d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{font-family:"Chewy","Trebuchet MS",system-ui,sans-serif;color:var(--ink);letter-spacing:.02em;
+  background:radial-gradient(ellipse at 20% 10%,#4a1a7a55,transparent 55%),radial-gradient(ellipse at 85% 80%,#0a4a7a55,transparent 55%),var(--bg);background-attachment:fixed}
+button{font:inherit;color:inherit;cursor:pointer;border:0;letter-spacing:inherit}
+#stars{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:20px 18px 40px;min-height:100vh;display:flex;flex-direction:column}
+.screen{display:none;flex-direction:column;flex:1}
+.screen.on{display:flex}
+.btn{border-radius:16px;padding:14px 18px;font-size:1.3rem;background:var(--panel);border:2px solid var(--line);transition:transform .08s}
+.btn:active{transform:scale(.96)}
+.btn[disabled]{opacity:.35}
+.btn.go{background:var(--lime);border-color:var(--lime);color:#1a2600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<main>
+
+<!-- Home -->
+<style>
+#home{align-items:center;justify-content:center;text-align:center;gap:14px}
+#saucer{width:150px;animation:bob 3.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-12px) rotate(-3deg)}}
+h1{font-size:3.6rem;margin:0;font-weight:400;color:var(--cyan);text-shadow:0 0 18px #00e5ff88,3px 3px 0 var(--mag)}
+#home p{color:var(--dim);font-size:1.15rem;margin:0 0 8px}
+.mode{width:100%;text-align:left;display:block;padding:16px 20px}
+.mode b{display:block;font-weight:400;font-size:1.7rem}
+.mode span{font-family:system-ui,sans-serif;font-size:.95rem;color:var(--dim);letter-spacing:0}
+#mKids b{color:var(--lime)}#mClassic b{color:var(--mag)}
+</style>
+<section id="home" class="screen on">
+  <svg id="saucer" viewBox="0 0 160 100" aria-hidden="true">
+    <ellipse cx="80" cy="92" rx="40" ry="5" fill="#00e5ff22"/>
+    <path d="M45 52a35 30 0 0 1 70 0z" fill="#ff3df0" opacity=".9"/>
+    <ellipse cx="80" cy="56" rx="62" ry="18" fill="#00e5ff"/>
+    <ellipse cx="80" cy="52" rx="62" ry="14" fill="#7af3ff"/>
+    <circle cx="38" cy="58" r="5" fill="#c6ff3d"/><circle cx="66" cy="64" r="5" fill="#c6ff3d"/>
+    <circle cx="94" cy="64" r="5" fill="#c6ff3d"/><circle cx="122" cy="58" r="5" fill="#c6ff3d"/>
+  </svg>
+  <h1>Star Words</h1>
+  <p>Fill in the blanks. Get a very silly story.</p>
+  <button class="btn mode" id="mKids"><b>Kids</b><span>Hints, word ideas, and a surprise button</span></button>
+  <button class="btn mode" id="mClassic"><b>Classic</b><span>Just the prompts. Noun, verb, adjective.</span></button>
+</section>
+
+<!-- Word prompts -->
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.chip{font-size:.95rem;padding:4px 12px;border-radius:99px;background:#ff3df022;border:1px solid var(--mag);color:var(--mag)}
+.link{background:none;color:var(--dim);font-size:1rem;padding:6px;text-decoration:underline}
+#pTitle{font-size:1.5rem;margin:4px 0 12px;color:var(--cyan)}
+#bar{height:10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--lime));transition:width .2s}
+#count{color:var(--dim);margin:8px 0 22px;font-size:1rem}
+#label{font-size:2.3rem;line-height:1.1;margin:0;color:var(--lime)}
+#hint{font-family:system-ui,sans-serif;letter-spacing:0;color:var(--dim);font-size:1.05rem;margin:8px 0 0;min-height:1.4em}
+#word{width:100%;margin-top:16px;font:inherit;font-size:1.7rem;color:var(--ink);background:#0b061899;border:2px solid var(--cyan);border-radius:16px;padding:12px 16px;outline:none;box-shadow:0 0 14px #00e5ff33}
+#ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#ideas button{font-size:1.1rem;padding:8px 14px;border-radius:99px;background:var(--panel);border:2px solid var(--line)}
+#ideas .dice{border-color:var(--mag);color:var(--mag)}
+.nav{display:flex;gap:10px;margin-top:auto;padding-top:26px}
+.nav .go{flex:1}
+</style>
+<section id="ask" class="screen">
+  <div class="top"><span class="chip" id="pTopic"></span><button class="link" id="skip">Different story</button></div>
+  <div id="pTitle"></div>
+  <div id="bar"><i></i></div>
+  <div id="count"></div>
+  <h2 id="label"></h2>
+  <p id="hint"></p>
+  <input id="word" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="40" aria-labelledby="label">
+  <div id="ideas"></div>
+  <div class="nav"><button class="btn" id="back">Back</button><button class="btn go" id="next">Next</button></div>
+</section>
+
+<!-- Finished story -->
+<style>
+#sTitle{font-size:2.2rem;margin:6px 0 14px;font-weight:400;color:var(--cyan);text-shadow:2px 2px 0 var(--mag)}
+#text{font-family:Georgia,"Times New Roman",serif;letter-spacing:0;font-size:1.3rem;line-height:1.75;background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:18px 20px;margin:0}
+#text .w{font-family:"Chewy",system-ui,sans-serif;color:var(--lime);letter-spacing:.02em;border-bottom:2px dotted #c6ff3d77}
+#text .s.now{background:#00e5ff22;border-radius:6px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.acts .wide{grid-column:1/-1}
+#say{background:var(--cyan);border-color:var(--cyan);color:#00262b}
+#nosay{font-family:system-ui,sans-serif;letter-spacing:0;color:var(--dim);font-size:.9rem;text-align:center;display:none}
+</style>
+<section id="story" class="screen">
+  <div class="top"><span class="chip" id="sTopic"></span></div>
+  <h2 id="sTitle"></h2>
+  <p id="text"></p>
+  <div class="acts">
+    <button class="btn wide" id="say">Read it to me</button>
+    <div id="nosay" class="wide">This browser cannot read aloud.</div>
+    <button class="btn go" id="again">New story</button>
+    <button class="btn" id="redo">Same story, new words</button>
+    <button class="btn wide" id="homeBtn">Home</button>
+  </div>
+</section>
+
+</main>
+
+<!-- One story per line: topic|title|text. Blanks are [type] or [type#n]; blanks sharing a type and number reuse one answer. -->
+<script type="text/plain" id="data">
+Space|Blast Off to Planet Zoop|Captain [name#1] climbed into a [adj] rocket shaped like a [noun]. The countdown started at [num]. The engines went [sound] and the ship began to [verb] toward Planet Zoop. Out the window, [name#1] saw a herd of [color] [plural] floating by. On Zoop, a [adj] alien was [ving] on top of a [animal]. It handed the captain a bowl of [food] and asked for a ride home.
+Space|The Alien Next Door|A [adj] alien named [name#1] moved into the house next door. [name#1] has [num] eyes, a [color] nose, and a very long [body]. The alien eats [food] for breakfast and then goes [ving] in the yard. Yesterday the alien's pet [animal] [ved] over our fence and ate my dad's [noun]. Dad is still mad. I am not. On weekends the alien and I [verb] together in [place].
+Space|Moon Picnic|We packed [num] sandwiches, a jar of [food], and a [adj] blanket for our picnic on the moon. The moon was covered in [color] dust. My sister tried to [verb], but she floated away [adv] and we had to pull her back by the [body]. Then a moon [animal] stole our [noun]. Nobody warned us about those. Next time we are having our picnic in [place], where the [plural] stay on the ground.
+Space|The Robot Astronaut|My robot, [name#1], wants to be an astronaut. It has a [adj] helmet, [num] arms, and a [noun] where its [body] should be. To train, [name#1] practices [ving] every day and eats nothing but [food]. Last week it [ved] all the way to [place] and back. When I asked what space was like, the robot beeped [adv] and said, "Mostly dark. Also full of [plural]."
+Space|Lost in the Asteroid Belt|Our spaceship was [ving] along when it hit a [adj] asteroid. The steering [noun] broke into [num] pieces. "[exclaim]," said the pilot, who is a [animal]. "Somebody will have to go outside and [verb]." Nobody wanted to. In the end we fixed the ship with a [noun], some old [food], and my left [body]. Then we flew [adv] back to [place].
+Space|Space School|At space school, the teacher is a [adj] [animal] in a [color] spacesuit. First we learn how to [verb] with no gravity. Then we count all [num] moons of Planet [name]. At lunch, my [food] floats off the tray and sticks to my friend's [body]. After recess, we practice [ving] [adv]. The best student gets a shiny [noun]. I have never been the best student.
+Space|The Comet Race|Welcome to the big comet race! In lane one is [name], riding a [adj] comet. In lane two is a [animal] on a flying [noun]. Ready, set, [verb]! The racers zoom past [num] stars and a planet made of [food]. One of them has [ved] into a space rock. That had to hurt. The winner crosses the line [adv] and takes home a [color] trophy shaped like a [body].
+Space|My Pet Star|I caught a tiny star and named it [name#1]. It is [color], very [adj], and about the size of a [noun]. [name#1] sleeps in my [noun] and eats [food]. When it is happy, it goes [sound]. When it is grumpy, it starts [ving] and I have to leave the room. Tonight I am taking my star to [place] so it can [verb] with the other [plural].
+Space|Message from Mars|Dear Earth kids, greetings from Mars! The weather here is [adj] and the sky is [color]. For fun, we [verb] on the rocks and collect [plural]. Our school has [num] students and one very [adj] [animal]. Please send [food]. All we have up here is [noun] soup, and I am sick of it. Write back soon. Your friend, [name] the Martian.
+Space|The Space Station Sleepover|Tonight is the sleepover on the space station. I brought my [adj] pajamas, a [noun], and [num] bags of [food]. We played hide and seek, and I hid inside a [color] [noun] for so long that everyone forgot about me. Then [name] told a scary story about a space [animal] with no [body]. Two kids [ved]. At bedtime we zipped into sleeping bags stuck to the wall and snored like this: [sound].
+Animals|The Dog Who Could Drive|My dog, [name#1], learned how to drive a [adj] [color] car. [name#1] wears a tiny [noun] on his head and honks the horn with his [body]. On Saturday he drove [num] [plural] to [place]. On the way he stopped to [verb] and buy some [food]. A police officer pulled him over. She looked in the window, said "[exclaim]," and let him go, because he was driving very [adv].
+Animals|A Day at the Zoo|Today we went to the zoo. First we saw a [adj] [animal] eating [food]. Next door, [num] monkeys were [ving] on a [noun]. The zookeeper let me pet a [color] snake with my [body]. Then a penguin [ved] right out of its pool and walked off toward the parking lot. The zookeeper chased it [adv]. We found out later that it made it all the way to [place].
+Animals|The Cat Burglar|Every night my cat sneaks out wearing a [color] mask. She tiptoes [adv] past the [noun] and climbs the [adj] fence. Last night she came home with [num] [plural], a jar of [food], and somebody's [noun]. When I asked her about it, she said "[sound]" and started [ving]. I think she hides the loot in [place]. I think the [animal] next door is helping her.
+Animals|Farmer's Funny Morning|Farmer [name] woke up to a [adj] noise. The cows were [ving] on the roof. The chickens had painted the barn [color]. A pig was driving the tractor [adv] toward [place]. The farmer did not say a word. He put on his [noun], fed everyone [num] buckets of [food], and waited. One by one the animals went back to the barn to [verb]. The pig kept the tractor.
+Animals|The World's Slowest Race|A snail, a turtle, and a [adj] [animal] lined up for a race. The prize was a giant [food]. On your mark, get set, [verb]! The snail moved [adv]. The turtle stopped to look at a [color] [noun]. After [num] hours, they had gone about as far as my [body] is long. Then the snail [ved], and the crowd went home to [place] for a nap. Nobody knows who won.
+Animals|Under the Sea|Deep under the sea lives a [adj] octopus named [name#1]. [name#1] has eight arms and holds a different [noun] in each one. Its best friend is a [color] fish that loves [ving]. Together they [verb] through the coral and snack on [food]. One day a shark with [num] teeth swam up and asked [adv] if it could play too. Now all three share a sunken [noun] full of [plural].
+Animals|The Bird Who Was Afraid to Fly|There once was a [color] bird who was afraid to fly. She [ved] everywhere on her [adj] feet instead. Her friends, [num] noisy [plural], tried to help. They gave her a [noun] for a parachute and some [food] for courage. She climbed to the top of a tree, closed her eyes, and yelled "[exclaim]!" Then she flew [adv] all the way to [place]. She took the bus home.
+Animals|Dinosaur in the Backyard|This morning I found a [adj] dinosaur in my backyard. It was as tall as [num] [plural] and had a [color] [body]. It ate our whole garden and then asked for [food]. When it sneezed, the windows shook and the [noun] fell over. Mom says it can stay if it learns to [verb]. So far it has only learned [ving]. It sleeps in the garage with our [animal].
+Animals|The Talking Parrot|My grandma has a [adj] parrot named [name]. It repeats everything. If you say "[exclaim#1]," the parrot says "[exclaim#1]" right back. Yesterday it told the mail carrier that we keep [num] [plural] in the bathtub. That is true, but it was supposed to be a secret. The parrot also sings [adv] about [food] and can sound exactly like a [noun]. At night it sits on my [body] and dreams about [ving] in [place].
+Animals|Bug Parade|Every summer the bugs hold a parade. First come [num] ants carrying a [adj] [noun]. Then a ladybug rides by on a [color] [animal]. The crickets play a song that goes [sound]. A beetle throws [food] to the crowd. The caterpillars are supposed to [verb], but they mostly lie there. At the end, the bug queen waves her [body] [adv] and everybody goes home to [place].
+School|The Substitute Teacher|Our substitute teacher today was Professor [name#1]. Professor [name#1] had [color] hair and a [adj] tie shaped like a [noun]. For math, we counted [num] [plural]. For reading, we read a book about a [adj] [animal]. For gym, we had to [verb] around the room [adv]. At the end of the day, everybody got a sticker and a piece of [food]. I hope our real teacher stays sick.
+School|Show and Tell|For show and tell, I brought my [adj] [noun]. My friend [name] brought a [color] [animal] in a shoebox. It got loose and [ved] across the teacher's desk. The teacher stood on a chair for the rest of the morning. Somebody else brought [num] [plural] and a sandwich made of [food]. The best one was a machine that goes [sound] and can [verb] by itself. It was not mine.
+School|The Lunchroom Mystery|Something strange is happening in the lunchroom. On Monday, the pizza tasted like [food]. On Tuesday, the milk turned [color]. On Wednesday, a [adj] [animal] was seen [ving] in the kitchen. Detective [name] looked for clues with a [noun]. There were [num] footprints near the [noun]. The answer? The lunch lady had been stirring the soup [adv] with her [body].
+School|Recess Rules|Here are the rules for recess. Rule one: never [verb] on the slide. Rule two: only [num] kids on the [adj] swing at a time. Rule three: do not feed [food] to the class [animal]. Rule four: if you find a [color] [noun], give it to the teacher. Rule five: walk [adv] near the [plural]. Rule six: when the bell goes [sound], stop [ving] and line up.
+School|My Science Project|For the science fair, I built a [adj] volcano out of [food] and a [noun]. I added [num] drops of [color] goo. Then I pushed the button with my [body]. The volcano started to [verb] [adv]. Goo landed on the principal, a [animal], and all the [plural]. The judges wrote something down. One of them whispered "[exclaim]." I got second place, which is fine.
+School|The Field Trip|Our class took a field trip to [place]. The bus was [color] and smelled like [food]. Our driver, [name], sang [adv] the whole way. When we got there, we saw a [adj] [noun] and [num] real [plural]. I bought a souvenir for my [animal], who could not come. On the ride home, everyone [ved] until we fell asleep. I woke up with gum on my [body].
+School|Picture Day|Today is picture day. I wore my [adj] shirt with the [color] [plural] on it. My hair looked like a [noun]. The photographer said, "Say [food]!" Right then, a [animal] [ved] behind me and my friend made a face with her [body]. The camera went [sound]. Now I look very [adj] in my picture, and Mom ordered [num] copies to send to everyone in [place].
+School|The Spelling Bee|It was the final round of the spelling bee. [name#1] walked [adv] to the microphone. "Your word is [noun#1]," said the judge. [name#1] gulped. The room was so quiet you could hear a [animal] [ving]. "Can you use it in a sentence?" The judge sighed. "The [adj] [noun#1] ate [num] bowls of [food] in [place]." [name#1] spelled it right, won a [color] ribbon, and fainted.
+School|Homework Excuses|Dear teacher, I am sorry I do not have my homework. First, my [animal] tried to [verb] on it. Then it fell into a bowl of [food]. I dried it with a [adj] [noun], but it turned [color]. After that, [num] [plural] carried it off [adv] to [place]. I chased them until my [body] got tired. This is all true. Sincerely, [name].
+School|The Class Pet|Our class pet is a [adj] [animal] named [name#1]. [name#1] lives in a [color] cage next to the [noun]. Every day one of us gets to feed it [food] and brush its [body]. It loves [ving] during math. Last Friday [name#1] escaped and [ved] down the hall. We found it [num] hours later in the gym, sleeping [adv] on a pile of [plural].
+Food|The World's Worst Sandwich|To make the world's worst sandwich, start with two slices of [adj] bread. Spread on some [color] jelly with your [body]. Add [num] [plural] and a handful of [food]. Put a [noun] on top. Squish it [adv] until it goes [sound]. Then [verb] on it for ten minutes. Serve it to a [animal]. If the [animal] will not eat it, you did it right.
+Food|Pizza Party|We ordered a pizza as big as a [noun]. It had [food], [food], and [color] cheese on it. The delivery person was a [adj] [animal] on a scooter. I ate [num] slices and my [body] started to feel [adj]. My brother tried to [verb] with a slice on his head. Then the dog [ved] off with the last piece. We ordered another one.
+Food|The Runaway Pancake|Dad flipped a pancake so hard that it flew out the window. It rolled [adv] down the street, past the [noun] and a [adj] [animal]. "Stop!" yelled [num] hungry [plural]. The pancake kept [ving]. It rolled all the way to [place] and landed in a puddle of [color] syrup. A kid named [name] picked it up, looked both ways, and ate it. Dad is making toast from now on.
+Food|Grandma's Secret Soup|Grandma's soup is famous. First she boils [num] cups of water in a [adj] pot. Then she adds [food], a pinch of [plural], and one [color] [noun]. She stirs it [adv] with her [body] while singing to her [animal]. When the soup goes [sound], it is ready. One bite makes you want to [verb] all day. She will not tell anyone the recipe, so do not ask.
+Food|The Ice Cream Truck|I heard the ice cream truck coming down my street. I ran [adv] outside holding [num] coins. The driver was a [adj] [animal]. The flavors were chocolate, [food], and [noun] swirl. I ordered a cone as tall as a [noun]. One lick and it began to [verb]. It dripped on my [body] and then on my shoes. My friend [name] got the [color] one. It was better.
+Food|Cooking Show|Welcome to Cooking with Chef [name]! Today we are making [adj] [food] pie. First, crack [num] eggs on your [body]. Next, pour in some [color] milk and stir it with a [noun]. Now [verb] the dough [adv]. Bake it until the oven goes [sound]. Decorate the top with [plural]. Feed it to someone you do not like very much.
+Food|The Vegetable Escape|One night the vegetables in our fridge decided to escape. A [adj] carrot opened the door with its [body]. The broccoli [ved] across the floor. [num] peas rolled [adv] under the [noun]. A [color] tomato rode away on the [animal]. They were all heading for [place]. In the morning, Mom found a note on the counter: "We are tired of being [food]. Do not look for us."
+Food|Breakfast for Dinner|Tonight we had breakfast for dinner. Mom made [adj] waffles shaped like [plural]. Dad poured [color] juice into a [noun]. I put [food] on my eggs, and nobody stopped me. My little brother stuck [num] blueberries on his [body]. The toaster went [sound] and the toast began to [verb] across the room. Our [animal] caught it [adv]. Best dinner ever.
+Food|The Candy Factory|On our tour of the candy factory, we saw a river of [color] chocolate. Workers in [adj] hats were [ving] gumdrops into [plural]. A machine as big as a [noun] shot out [num] lollipops a minute. I tasted a new candy that was [food] flavored. I do not recommend it. Then [name] leaned over too far and [ved] into the taffy. It took a [animal] and a [noun] to pull them out.
+Food|Lemonade Stand|I opened a lemonade stand in front of [place]. My sign said: [adj] lemonade, [num] cents a cup. My secret ingredient was [food]. The first customer was a [color] [animal], who drank it [adv] and asked for more. The second customer paid me with a [noun]. By the end of the day I had enough money to buy a new [noun] and go [ving]. Tomorrow I am raising my prices.
+Sports|The Big Soccer Game|It was the last minute of the big soccer game. [name#1] dribbled [adv] past [num] defenders. The goalie was a [adj] [animal] in giant gloves. The crowd was [ving]. [name#1] kicked the ball with a mighty [body]. The ball bounced off a [noun], flew over a [noun], and landed in the net. The coach fell off the bench. After the game, the whole team ate [food] in [place].
+Sports|Snow Day Sledding|No school today! We dragged our [adj] sled to the top of [place]. The hill was as steep as a [noun]. I sat in front, and [name] held on to my [body]. We pushed off and started to [verb] [adv]. We zoomed past [num] trees and a [color] [animal]. Then we hit a bump and landed in a pile of snow. We went inside for hot [food] and did not come back out.
+Sports|Swimming Lessons|At my swimming lesson, the teacher told us to [verb] like a [animal]. I put on my [color] goggles and my [adj] floaties. The water felt like cold [food]. I kicked my [body] [adv] and swam [num] laps. Then somebody did a cannonball, and a wave knocked a [noun] into the pool. The lifeguard blew her whistle. It sounded like this: [sound].
+Sports|The Wobbly Bike Ride|Today I rode my bike without training wheels. My bike is [color] with a [adj] bell that goes [sound]. I wobbled [adv] down the sidewalk. I almost hit a [noun], a [animal], and [num] [plural]. "Keep going!" yelled [name]. I pedaled so fast that my [body] tingled. I rode all the way to [place]. I have not figured out how to stop yet.
+Sports|The Climbing Wall|The climbing wall at the gym is as tall as [num] [plural]. I put on my [adj] harness and chalked up my [body]. The holds were shaped like [food] and [plural]. Halfway up, I started to [verb]. "You can do it!" called [name] from the floor. I reached the top and rang the bell. Then I came down [adv], like a [color] [animal] on a rope.
+Sports|Backyard Olympics|Welcome to the Backyard Olympics! The first event is the [noun] toss. The record is [num] feet. Next is the [adj] hop, where you must [verb] on one [body]. In the final race, runners carry a [food] on a spoon while [ving] [adv]. The gold medal goes to [name]. The silver medal goes to a [color] [animal]. There is no bronze medal, because we ran out of [plural].
+Sports|The Snowboard Trick|I took my snowboard to the top of the [adj] mountain. The snow was [color] and sparkly. I strapped in and started to [verb] downhill. I went over a jump as big as a [noun]. In the air I did [num] spins and grabbed my [body]. A [animal] watched from a tree. I landed [adv], slid through a pile of [plural], and stopped right at the [food] stand. I meant to do that.
+Sports|Basketball with Giants|My team played basketball against a team of giants. Each giant was as tall as a [noun] and wore [adj] sneakers. Their captain, [name], could dunk with one [body]. We were losing by [num] points. Then I rolled a [food] onto the court, and all the giants started [ving]. I shot the ball [adv]. It went in. The giants shook our hands and gave us a [color] trophy and a [animal].
+Sports|Skateboard Dog|At the skate park, there is a [adj] dog named [name#1] who rides a [color] skateboard. [name#1] can [verb] down the ramp and jump over [num] [plural]. The dog wears a helmet shaped like a [noun]. Yesterday [name#1] [ved] into a trash can full of [food]. It came out [adv], wagging its [body], and did the whole thing again.
+Sports|Field Day|Field day is the best day of school. First we did the sack race, and I hopped like a [adj] [animal]. Then came the water balloon toss. My balloon popped on [name]'s [body]. In tug of war, our class pulled [adv] against [num] teachers. We won a [color] ribbon and a bucket of [food]. After that, everyone was too tired to [verb], so we lay on the [noun] and looked at the [plural].
+Holidays|The Birthday Surprise|Happy birthday to [name#1]! The cake was [color], had [num] candles, and tasted like [food]. The guests played pin the [body] on the [animal]. Then it was time for presents. The first box held a [adj] [noun]. The second box went [sound] and started to [verb]. Nobody wanted to open it. [name#1] carried it [adv] to the backyard and left it there.
+Holidays|Halloween Night|On Halloween I dressed up as a [adj] [noun]. My friend went as a [color] [animal]. We knocked on [num] doors and said, "Trick or treat, smell my [body]!" One house gave out [food] instead of candy. Another house had a ghost that went [sound]. We [ved] all the way home. Then I counted my candy [adv] and traded [name] for a giant [noun].
+Holidays|The Tooth Fairy's Night Off|The tooth fairy was tired, so she asked a [adj] [animal] to do her job. It flew [adv] into my room and tripped on a [noun]. Instead of a coin, it left [num] [plural] and some [food] under my pillow. It took my [body] by mistake. In the morning I found a note in [color] ink: "Sorry. I had to [verb]. Love, [name]."
+Holidays|Thanksgiving Dinner|This year we had Thanksgiving at [place]. Grandpa brought a [adj] pie made of [food]. Aunt [name] wore a hat shaped like a [noun]. There were [num] kinds of potatoes, and one was [color]. Under the table, the [animal] was [ving]. Then we each said what we are thankful for. I said, "[plural]." My cousin said, "My [body]." Grandpa said nothing, because he was asleep.
+Holidays|Snowman Comes Alive|We built a snowman with a [food#1] for a nose and two [plural] for eyes. We put a [color] scarf around its neck and a [noun] on its head. At midnight, it began to [verb]. It walked [adv] to our door and knocked with its [adj] [body]. "Excuse me," it said. "Somebody ate my nose." It stayed for [num] days, ate all our [food#1], and moved to [place].
+Holidays|The New Year's Parade|The New Year's parade came down our street at midnight. First came a band with [adj] horns that went [sound]. Then a float shaped like a giant [noun] rolled by, covered in [color] [plural]. A [animal] in a top hat was [ving] on top. People threw [food] into the air. We counted down from [num]. Then everyone cheered and kissed their own [body], which is a tradition in [place].
+Holidays|Valentine for a Monster|Dear Monster under my bed, will you be my valentine? I love your [num] [adj] eyes and your [color] fur. I love how your [body] smells like [food]. I love the way you [verb] at night. I made you a card shaped like a [noun] and a necklace made of [plural]. Let's go [ving] together in [place]. Love, [name].
+Holidays|Summer Vacation|This summer my family drove to [place]. The car ride took [num] hours, and my brother kept [ving]. Our hotel had a [adj] pool shaped like a [noun]. We ate [food] every single day. I got a sunburn on my [body] and it turned [color]. One day a [animal] [ved] off with our towels. Dad chased it [adv] down the beach in his socks.
+Holidays|The April Fools Prank|On April Fools' Day, I played a prank on [name#1]. I filled a [noun] with [food] and hid it in the closet. I put a [adj] rubber [animal] on the chair. When [name#1] sat down, it went [sound]. [name#1] jumped [num] feet in the air and [ved] out of the room. I laughed [adv]. Then I opened my backpack. It was full of [color] [plural]. I still do not know who did it.
+Holidays|The Fireworks Show|We sat on a [adj] blanket to watch the fireworks. The first one looked like a [color] [noun]. The next one looked like a [animal] [ving]. My little sister covered her [body] the whole time. A man nearby sold [food] on a stick for [num] dollars. The last firework was so [adj] that the car alarms went off. Then we walked [adv] back to the car with everyone else in [place].
+Adventure|The Treasure Map|I found a [adj] treasure map inside a box of [food]. It said: Walk [num] steps to the [color] rock. Turn left at the [noun]. [verb] under the bridge. Watch out for the [animal]. I followed the map [adv] to [place]. I dug a hole with my [body]. Inside the chest was a pile of [plural] and another map.
+Adventure|Pirate Captain|Captain [name#1] was the most [adj] pirate on the seven seas. Instead of a parrot, [name#1] kept a [animal] on one shoulder. The ship's flag showed a [color] [noun]. The crew ate [food] and sang [adv] every night. One day they spotted an island shaped like a [body]. They rowed ashore and dug up [num] [plural]. It was not gold, but the captain kept it anyway.
+Adventure|The Dragon's Cave|A knight named Sir [name] rode a [adj] [animal] to the dragon's cave. The cave smelled like [food]. Inside, the dragon was [ving] on a pile of [plural]. It opened one [color] eye. The knight dropped his sword. But the dragon only wanted someone to scratch its [body]. The knight scratched it [adv] for [num] hours. Now the two of them run a [noun] shop.
+Adventure|Jungle Explorer|I am a jungle explorer. Today I chopped through [adj] vines with my [noun]. I crossed a river full of [color] [plural]. I saw a [animal] hanging by its [body]. Something in the bushes went [sound], so I threw it some [food] and kept moving. For [num] hours I walked [adv]. At last I found the lost city of [name]. It has a gift shop.
+Adventure|The Time Machine|I built a time machine out of a [noun] and [num] [plural]. I pushed the [color] button. Suddenly I was in the time of the dinosaurs. A [adj] T. rex was [ving] nearby. I gave it my [food], and it licked my [body]. Then I zoomed to the future, where kids [verb] to school on flying [plural]. I got home [adv], one minute before I left.
+Adventure|The Secret Tunnel|Behind the [noun] in my closet, I found a secret tunnel. It was [adj] and smelled like [food]. I crawled [adv] for [num] minutes. On the walls were drawings of [color] [plural]. Then I heard a noise: [sound]. A [animal] with a lantern was coming toward me. "You are late," it said. "The party in [place] started an hour ago. Did you bring the [noun]?"
+Adventure|The Hot Air Balloon|My hot air balloon is [color] with polka dots. I took off from [place] with my co-pilot, a [adj] [animal]. We floated [adv] over [num] towns. The people below looked as tiny as [plural]. A bird landed on my [body] and asked for [food]. Then the balloon started to [verb]. My co-pilot said "[exclaim]" and jumped. I landed on top of a giant [noun] and waited for help.
+Adventure|Lost at the Mall|I was at the mall when I lost my mom. I looked in the [noun] store. I looked behind a [adj] [noun]. I asked a [animal] selling [food], but it was no help. I rode the escalator [num] times. Finally I heard a voice on the speaker: "Will [name] please come to the [color] desk?" I ran there [adv]. Mom had been [ving] the whole time and did not know I was gone.
+Adventure|The Wizard's Helper|I am learning magic from the wizard [name]. My wand is made from a [adj] [noun]. To cast a spell, I wave it [adv] and say "[exclaim]!" My first spell turned a [animal] [color]. My second spell made [num] [plural] fall from the sky. My third spell made my own [body] start to [verb]. The wizard took my wand away and handed me a bowl of [food].
+Adventure|Camping Trip|We set up our tent next to a [adj] lake. Dad cooked [food] over the fire, and it turned [color]. We told stories about a monster with [num] [plural] for teeth. In the night I heard something outside going [sound]. I peeked out and saw a [animal] [ving] in our cooler. I poked [name] in the [body]. We chased it off [adv] with a [noun] and did not sleep after that.
+Home|Cleaning My Room|Mom said I had to clean my room. Under my bed I found a [adj] sock, [num] [plural], and a sandwich made of [food]. In my closet there was a [color] [noun] that I lost last year. Something in the toy box was moving. It was a [animal]. I picked it up with my [body] and carried it [adv] outside. Now my room is so clean that I can [verb] in it.
+Home|Bath Time Disaster|I filled the bathtub with [color] bubbles and got in with my rubber [animal]. I added [num] more squirts of soap. The bubbles grew as big as a [noun]. They floated [adv] down the hall and into the [noun]. Dad slipped and landed on his [body]. The cat started [ving]. Mom said a word that sounded like "[exclaim]." Now I have to take [adj] showers instead.
+Home|My Little Brother|My little brother is very [adj]. He eats [food] with his [body]. He calls our dog "[name]," which is not the dog's name. He thinks a [noun] is a kind of hat. Yesterday he [ved] in the kitchen and drew [color] [plural] on the wall. He can count to [num], but he always skips seven. When he is sleepy, he goes [sound]. I love him [adv] anyway.
+Home|The Monster in the Closet|There is a monster in my closet named [name#1]. [name#1] is [color] and [adj], with [num] toes on each foot. It is afraid of the dark, so it holds my [noun] all night. It snores like this: [sound]. Its favorite snack is [food] with [plural] on top. Every morning it likes to [verb] [adv] before I go to school. Then it goes back in the closet and shuts the door with its [body].
+Home|Grocery Store Race|Mom gave me a list and [num] minutes to find everything. I pushed the cart [adv] down the first aisle. I grabbed a box of [food], a bag of [plural], and one [adj] [noun]. I turned the corner and almost hit a [color] tower of cans. A [animal] was [ving] in the frozen peas. I did not ask. At the checkout, the cashier looked at my cart and said, "That will be one [body], please."
+Home|The Babysitter|Our new babysitter is a [adj] [animal] named [name#1]. [name#1] lets us eat [food] for dinner and jump on the [noun]. We played a game where you [verb] with a [noun] on your [body]. At bedtime, [name#1] read us [num] books and sang [adv]. When Mom and Dad came home, the walls were [color] and the babysitter was [ving] on the couch. We want the same one next time.
+Home|The Broken Robot Vacuum|Our robot vacuum went [adj] today. First it ate [num] [plural]. Then it chased the [animal] around the [noun]. It bumped into Dad's [body] and would not stop. It spit out [food] all over the [color] rug. Mom tried to [verb] on it, but it rolled [adv] out the front door. The last time anyone saw it, it was heading for [place].
+Home|Rainy Day Fort|It rained all day, so we built a fort. We used [num] pillows, a [adj] blanket, and a [noun] for the roof. The password to get in was "[exclaim]." Inside, we ate [food] and read books with a [color] flashlight. My sister brought her stuffed [animal]. Then [name] tried to [verb] inside, and the whole thing fell on my [body]. We built it again with more [plural].
+Home|Dad's Haircut|Dad let me cut his hair. I used [adj] scissors and a [noun]. I cut [num] pieces off the top. I shaved a picture of a [animal] on the back. Then I colored the sides [color] with a marker and glued on some [plural]. Dad looked in the mirror and touched his [body]. He was quiet for a while. Then he said, "[exclaim]," very [adv]. Now he wears a [noun] on his head.
+Home|The Noisy Neighbors|The family upstairs is very noisy. In the morning they [verb] on the floor. At lunch they bounce [num] [plural] down the stairs. Their pet [animal] goes [sound] all afternoon. At night they play [adj] music on a [noun]. Yesterday I knocked on their [color] door. A kid named [name] opened it and asked if I wanted some [food]. Now I go up there and make noise too.
+Monsters|How to Catch a Monster|First, dig a hole as deep as [num] [plural]. Cover it with a [adj] blanket. Put a plate of [food] on top. Hide behind a [noun] and wait [adv]. When you hear a [sound], jump out. Tie up the monster with [color] string. Tickle its [body] until it promises to [verb]. Then let it go. You do not want to keep a monster. They eat too many [plural].
+Monsters|The Friendly Ghost|A ghost named [name#1] lives in our attic. [name#1] is not scary. It is [adj] and smells like [food]. It floats [adv] through the [noun] and says "[sound]" in a tiny voice. It hides my [plural] and wears my [color] socks. On my birthday it gave me a [noun] that used to be mine. At night we [verb] together until [num] o'clock.
+Monsters|The Witch's Potion|The witch stirred her pot and read the recipe. One eye of [animal]. [num] hairs from a [adj] [noun]. A spoonful of [food]. A pinch of [color] dust. She mixed it [adv] with her long [body]. The potion began to [verb]. She took a sip and waited. Nothing happened. She took another sip and turned into a [noun]. She had read the wrong page.
+Monsters|The Giant's Lunch|The giant sat down to lunch. His plate was as big as [place]. On it were [num] [plural], a mountain of [food], and a whole [adj] [noun]. He ate [adv] and wiped his [body] on a cloud. His burp knocked over a [animal] two towns away. For dessert, he had a [color] pie the size of a house. Then he lay down to [verb] for a hundred years.
+Monsters|Unicorn for Sale|For sale: one slightly used unicorn. It is [color] with a [adj] horn. It eats [food] and [plural]. It can [verb] over a [noun] and run [adv]. It goes [sound] when it sees a [animal], and nobody knows why. It also sheds glitter on your [body]. The price is [num] dollars or best offer. Call [name]. No returns.
+Monsters|The Troll Under the Bridge|A [adj] troll lives under the bridge by my school. To cross, you must answer its riddle or pay [num] [plural]. The troll has a [color] nose and a [noun] growing out of its [body]. Today its riddle was: "What goes [sound] and loves to [verb]?" I guessed a [animal]. The troll looked sad. I was right. It gave me some [food] and went back under the bridge.
+Monsters|My Magic Shoes|I found a pair of [color] shoes at [place]. When I put them on, my feet started to [verb]. I ran faster than a [animal]. I jumped over a [adj] [noun]. I danced [adv] for [num] hours and could not stop until I ate some [food]. Now I keep the shoes in a box under my [noun]. Sometimes at night the box goes [sound].
+Monsters|The Mermaid's Party|The mermaid invited me to her party under the sea. I wore a [adj] swimsuit and a crown made of [plural]. The cake was made of [food] and seaweed. A crab played the [noun]. [num] dolphins danced [adv]. A [color] whale sang, but only the low parts. We played pin the tail on the [animal]. I won a shell shaped like a [body] and got a ride home on a turtle named [name].
+Monsters|The Shrinking Spell|I said the magic word, "[exclaim]," and shrank to the size of a [noun]. My [animal] looked like a giant. A crumb of [food] was a whole meal. I rode on a [color] beetle and climbed a [adj] shoe. I swam [adv] in a drop of water. It took [num] hours to cross the [noun]. Then I sneezed and grew back. My [body] is still a little small.
+Monsters|Bigfoot's Diary|Dear diary, today some hikers almost saw me. I hid behind a [adj] [noun] and held my breath. My feet are as big as [plural], so hiding is hard. For lunch I ate [food] and [num] pinecones. Then I combed my [color] fur and practiced [ving]. My friend, a [animal], came over to [verb]. Tonight I will walk [adv] to [place] and leave one footprint. Yours truly, [name].
+Outdoors|The Giant Garden|I planted a [adj] seed in the garden. I gave it water, sunshine, and a little [food]. In [num] days, it grew as tall as a [noun]. Its leaves were [color] and shaped like [plural]. A [animal] built a nest in it. When the wind blows, the plant goes [sound]. Yesterday it grew a flower that looks like a [body]. Our neighbor, [name], took a picture and will not stop talking about it.
+Outdoors|A Walk in the Woods|We went for a walk in the [adj] woods. The trail was covered in [color] leaves and [plural]. We saw a [animal] [ving] on a log. A bird sang a song that went [sound]. I found a stick shaped like a [noun] and a rock shaped like a [body]. Mom said I could keep one. We hiked [num] miles, ate [food] at the top, and walked [adv] back down.
+Outdoors|Beach Day|At the beach, I built a sandcastle with [num] towers and a [adj] moat. I decorated it with shells and [plural]. A [color] crab moved in and started [ving]. Then a wave washed away my [noun]. I jumped in the water and something touched my [body]. I screamed. It was a piece of [food]. We stayed until the sun went down [adv] over [place].
+Outdoors|The Weather Report|Good morning! Here is today's weather. This morning will be [adj] with a chance of [plural]. By noon, [color] clouds will roll in [adv]. Expect [num] inches of [food] by dinner time. Winds will be strong enough to knock over a [noun]. Tonight, listen for thunder that sounds like [sound]. Wear a [noun] on your [body] if you go out. Back to you, [name].
+Outdoors|The Tree House|My tree house has [num] floors and a [adj] slide. The door is [color], and you need a [noun] to open it. Inside there is a fridge full of [food]. A [animal] lives on the roof and likes to [verb]. The doorbell goes [sound]. No [plural] allowed. My friend [name] and I sit up there and plan our trip to [place]. We leave [adv], as soon as we are old enough.
+Outdoors|Gone Fishing|Grandpa and I went fishing in a [adj] boat. I put a piece of [food] on my hook. We waited [adv] for [num] hours. Then something pulled on my line. I pulled back with my whole [body]. Out of the water came a [color] [noun]. Next I caught a boot, a [noun], and a very wet [animal]. Grandpa caught nothing. We let them all go and went home to [verb].
+Outdoors|The Playground at Night|After dark, the playground comes alive. The swings [verb] by themselves. The slide turns [color]. [num] [plural] climb on the monkey bars. A [adj] [animal] spins the merry-go-round [adv]. The sandbox fills up with [food]. Somebody leaves a [noun] on the bench every night. By morning, everything is still again, except for one footprint the size of my [body].
+Outdoors|The Puddle Jumper|After the rain, I put on my [color] boots and went looking for puddles. The first one was as small as a [noun]. The second was as deep as my [body]. I took a running start. Mud flew [adv] onto [num] [plural] and a [adj] [animal]. A worm watched me while [ving]. Mom made me wash off with the hose and eat my [food] on the porch.
+Outdoors|Snail Mail|I wrote a letter to my friend [name] in [place]. I drew a [adj] [animal] on the envelope. I put [num#1] stamps on it and a sticker of a [noun]. The mail carrier was a snail, so it moved [adv]. On the way, the snail stopped to eat [food], take a nap, and [verb]. It crossed a [color] bridge and a field of [plural]. My letter got there [num#2] years later.
+Outdoors|Stargazing|Last night we lay on a [adj] blanket and looked at the stars. I counted [num] of them. One group of stars looked like a [animal] holding a [noun]. Another looked like a giant [body]. A shooting star went by, and I wished for [plural]. Something in the grass went [sound]. Dad passed around some [food]. The moon looked [color], and [name] said it was time to [verb].
+</script>
+
+<script>
+'use strict';
+
+// Blank types: classic label, kids hint, and the word bank behind the kids suggestions.
+const TYPES = {
+  adj:    {c:'Adjective', h:'A describing word, like slimy or giant.', w:'slimy giant sparkly stinky fuzzy grumpy wobbly tiny crunchy sleepy squishy loud bumpy soggy fancy itchy goofy sticky'},
+  noun:   {c:'Noun', h:'A thing, like sock or toaster.', w:'toaster sock banana bucket trombone pillow toilet spoon cactus shoe umbrella pickle backpack potato ladder pancake'},
+  plural: {c:'Plural noun', h:'More than one thing, like socks or noodles.', w:'socks noodles marbles pickles boogers bubbles buttons potatoes robots pancakes toenails worms rocks spoons jellybeans'},
+  verb:   {c:'Verb', h:'An action word, like wiggle or hop.', w:'wiggle burp dance hop sneeze giggle snore spin yodel tiptoe zoom flop wobble juggle'},
+  ving:   {c:'Verb ending in -ing', h:'An action word that ends in -ing, like dancing.', w:'wiggling burping dancing hopping sneezing giggling snoring spinning yodeling tiptoeing juggling flopping'},
+  ved:    {c:'Verb, past tense', h:'An action that already happened, like hopped.', w:'wiggled burped danced hopped sneezed giggled tiptoed zoomed flopped wobbled yodeled tumbled'},
+  adv:    {c:'Adverb', h:'A word for how something is done. Most end in -ly, like slowly.', w:'slowly loudly sneakily happily grumpily wildly quietly bravely sleepily quickly politely clumsily'},
+  num:    {c:'Number', h:'Any number, big or small.', w:'3,7,12,42,99,100,1000,a million,8,500'},
+  color:  {c:'Color', h:'Any color, like purple.', w:'purple,green,orange,pink,neon yellow,turquoise,silver,polka-dotted,rainbow,brown'},
+  animal: {c:'Animal', h:'Any animal, like llama.', w:'llama penguin hamster octopus skunk platypus sloth chicken walrus hedgehog goat narwhal frog'},
+  food:   {c:'Food', h:'Something to eat, like spaghetti.', w:'spaghetti,pickles,broccoli,oatmeal,nachos,pudding,burritos,mashed potatoes,jelly beans,cheese,pancakes,tofu'},
+  place:  {c:'Place', h:'Somewhere to go, like the zoo.', w:'the moon,the dentist,Grandma\'s house,the zoo,Antarctica,the bathtub,the library,a volcano,the grocery store,Mars'},
+  name:   {c:'Name of a person', h:'A name. Use a real one or make one up.', w:'Bob,Zelda,Captain Pickles,Gus,Mabel,Fluffy,Otis,Princess Noodle,Ziggy,Bubbles'},
+  body:   {c:'Part of the body', h:'A body part, like elbow or nose.', w:'elbow,nose,belly button,big toe,knee,ear,eyebrow,chin,armpit,tongue,pinky'},
+  exclaim:{c:'Exclamation', h:'Something to shout when surprised, like Yikes.', w:'Yikes,Holy guacamole,Whoa,Uh-oh,Hooray,Zoinks,Great googly moogly,Oh no,Wowzers,Yippee'},
+  sound:  {c:'Silly sound', h:'A made-up noise, like boing.', w:'boing,splat,honk,kaboom,blorp,zzzip,toot,squish,beep boop,whoosh'}
+};
+for (const t of Object.values(TYPES)) t.w = t.w.split(t.w.includes(',') ? ',' : ' ');
+
+// Each story becomes alternating text parts and slot indexes, plus the list of prompts.
+const STORIES = document.getElementById('data').textContent.trim().split('\n').map(line => {
+  const [topic, title, text] = line.split('|');
+  const parts = [], prompts = [], keyed = {};
+  let last = 0;
+  for (const m of text.matchAll(/\[(\w+)(?:#(\d+))?\]/g)) {
+    parts.push(text.slice(last, m.index));
+    const key = m[2] ? m[1] + m[2] : null;
+    let slot = key ? keyed[key] : undefined;
+    if (slot === undefined) { slot = prompts.push(m[1]) - 1; if (key) keyed[key] = slot; }
+    parts.push(slot);
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return {topic, title, parts, prompts};
+});
+
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('starwords.' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('starwords.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+let state = {screen: 'home', mode: 'kids', story: 0, pos: 0, answers: []};
+
+function show(name) {
+  stopReading();
+  state.screen = name;
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === name);
+  window.scrollTo(0, 0);
+}
+
+// Stories are dealt from a shuffled deck so none repeats until all 100 have come up.
+function nextStoryIndex() {
+  let deck = store.get('deck');
+  if (!Array.isArray(deck) || !deck.length || deck.some(i => !STORIES[i])) {
+    deck = STORIES.map((_, i) => i);
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  }
+  const i = deck.pop();
+  store.set('deck', deck);
+  return i;
+}
+
+function startStory(index) {
+  state.story = index;
+  state.pos = 0;
+  state.answers = [];
+  show('ask');
+  renderPrompt();
+}
+
+function renderPrompt() {
+  const s = STORIES[state.story], type = TYPES[s.prompts[state.pos]], kids = state.mode === 'kids';
+  const total = s.prompts.length;
+  $('pTopic').textContent = s.topic;
+  $('pTitle').textContent = s.title;
+  $('bar').firstElementChild.style.width = (100 * state.pos / total) + '%';
+  $('count').textContent = 'Word ' + (state.pos + 1) + ' of ' + total;
+  $('label').textContent = type.c;
+  $('hint').textContent = kids ? type.h : '';
+  $('word').value = state.answers[state.pos] || '';
+  $('back').disabled = state.pos === 0;
+  $('next').textContent = state.pos === total - 1 ? 'Show my story' : 'Next';
+  const ideas = $('ideas');
+  ideas.textContent = '';
+  if (kids) {
+    const bank = type.w.slice().sort(() => Math.random() - .5).slice(0, 4);
+    for (const w of bank) addIdea(w, w, '');
+    addIdea('Surprise me', null, 'dice');
+  }
+  syncNext();
+  if (!kids) $('word').focus();
+}
+
+function addIdea(text, word, cls) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.className = cls;
+  b.onclick = () => {
+    $('word').value = word || pick(TYPES[STORIES[state.story].prompts[state.pos]].w);
+    syncNext();
+  };
+  $('ideas').appendChild(b);
+}
+
+function syncNext() { $('next').disabled = !$('word').value.trim(); }
+
+function advance() {
+  const v = $('word').value.trim();
+  if (!v) return;
+  state.answers[state.pos] = v;
+  if (state.pos < STORIES[state.story].prompts.length - 1) { state.pos++; renderPrompt(); }
+  else { show('story'); renderStory(); }
+}
+
+// Builds the finished story one sentence per span, so the sentence being read can be highlighted.
+function renderStory() {
+  const s = STORIES[state.story], box = $('text');
+  $('sTopic').textContent = s.topic;
+  $('sTitle').textContent = s.title;
+  box.textContent = '';
+
+  // Pass 1: fill the blanks, fixing capitals and "a" versus "an".
+  const flat = [];
+  s.parts.forEach((p, i) => {
+    if (typeof p === 'string') { flat.push({t: p}); return; }
+    let word = state.answers[p] || '';
+    const type = s.prompts[p], prev = flat[flat.length - 1];
+    const opens = i === 1 && prev.t === '' || /[.!?]"?\s+$/.test(prev.t) || /(^|\s)"$/.test(prev.t);
+    if (type === 'name' || type === 'exclaim' || opens) word = word.charAt(0).toUpperCase() + word.slice(1);
+    if (/(^|\s)[Aa] $/.test(prev.t) && /^([aeio]|u(?!ni|s[eu])|8|11\b|18\b)/i.test(word)) prev.t = prev.t.slice(0, -1) + 'n ';
+    flat.push({t: word, w: true});
+  });
+
+  // Pass 2: lay the pieces out, starting a new span after each sentence end.
+  let sentence = newSentence(box);
+  for (const piece of flat) {
+    if (piece.w) {
+      const span = document.createElement('span');
+      span.className = 'w';
+      span.textContent = piece.t;
+      sentence.append(span);
+      continue;
+    }
+    piece.t.replace(/([.!?]"?) /g, '$1\u0001').split('\u0001').forEach((seg, n) => {
+      if (n) { box.append(' '); sentence = newSentence(box); }
+      if (seg) sentence.append(seg);
+    });
+  }
+}
+
+function newSentence(box) {
+  const el = document.createElement('span');
+  el.className = 's';
+  box.append(el);
+  return el;
+}
+
+// Read aloud. Sentences are queued one at a time because long single utterances get cut off in some browsers.
+const synth = window.speechSynthesis;
+let reading = false, queue = [];
+
+function pickVoice() {
+  const v = synth.getVoices().filter(x => /^en/i.test(x.lang));
+  return v.find(x => x.default) || v.find(x => /en[-_]US/i.test(x.lang)) || v[0] || null;
+}
+
+function startReading() {
+  if (!synth) return;
+  synth.cancel();
+  queue = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
+  reading = true;
+  $('say').textContent = 'Stop reading';
+  speakNext();
+}
+
+function speakNext() {
+  for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
+  const item = queue.shift();
+  if (!reading || !item) { stopReading(); return; }
+  if (item.el) item.el.classList.add('now');
+  const u = new SpeechSynthesisUtterance(item.text);
+  const voice = pickVoice();
+  if (voice) u.voice = voice;
+  u.lang = voice ? voice.lang : 'en-US';
+  u.rate = 0.92;
+  u.onend = speakNext;
+  u.onerror = stopReading;
+  synth.speak(u);
+}
+
+function stopReading() {
+  reading = false;
+  queue = [];
+  if (synth) synth.cancel();
+  for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
+  $('say').textContent = 'Read it to me';
+}
+
+if (!synth || !window.SpeechSynthesisUtterance) { $('say').style.display = 'none'; $('nosay').style.display = 'block'; }
+else synth.getVoices();
+
+$('mKids').onclick = () => { state.mode = 'kids'; startStory(nextStoryIndex()); };
+$('mClassic').onclick = () => { state.mode = 'classic'; startStory(nextStoryIndex()); };
+$('skip').onclick = () => startStory(nextStoryIndex());
+$('back').onclick = () => { state.answers[state.pos] = $('word').value.trim(); if (state.pos > 0) { state.pos--; renderPrompt(); } };
+$('next').onclick = advance;
+$('word').oninput = syncNext;
+$('word').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); advance(); } };
+$('say').onclick = () => reading ? stopReading() : startReading();
+$('again').onclick = () => startStory(nextStoryIndex());
+$('redo').onclick = () => startStory(state.story);
+$('homeBtn').onclick = () => show('home');
+window.addEventListener('pagehide', stopReading);
+
+// Twinkling starfield.
+(function stars() {
+  const c = $('stars'), g = c.getContext('2d');
+  let pts = [];
+  const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function size() {
+    c.width = innerWidth; c.height = innerHeight;
+    pts = Array.from({length: 90}, () => ({x: Math.random() * c.width, y: Math.random() * c.height, r: Math.random() * 1.4 + .4, p: Math.random() * 6.3, s: Math.random() * .002 + .0006}));
+    draw(0);
+  }
+  function draw(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const p of pts) {
+      g.globalAlpha = .35 + .65 * Math.abs(Math.sin(p.p + t * p.s));
+      g.fillStyle = p.r > 1.5 ? '#7af3ff' : '#fff';
+      g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.3); g.fill();
+    }
+    if (!still) requestAnimationFrame(draw);
+  }
+  addEventListener('resize', size);
+  size();
+})();
+
+// Restores a game in progress when the page reloads under a new version.
+function boot(saved) {
+  if (saved && STORIES[saved.story] && saved.screen && saved.screen !== 'home') {
+    state = Object.assign(state, saved);
+    $('word').value = '';
+    show(state.screen);
+    if (state.screen === 'ask') renderPrompt(); else renderStory();
+  }
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => state);
+if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+</script>
+</body>
+</html>
