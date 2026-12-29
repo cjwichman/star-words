@@ -375,49 +375,46 @@ function newSentence(box) {
   return el;
 }
 
-// Read aloud. Sentences are queued one at a time because long single utterances get cut off in some browsers.
+// Read aloud with the Web Speech API. Notes for iOS:
+// - Every sentence is queued inside the tap handler. Calls to speak() made later, outside a tap, can be dropped.
+// - cancel() runs only when something is queued, and never right before speak(). That sequence can cancel the new speech too.
+// - No voice is set. The system default for en-US is used, because the iOS voice list includes novelty voices.
+// - The utterances are kept in an array so they are not garbage-collected before their events fire.
 const synth = window.speechSynthesis;
-let reading = false, queue = [];
+let reading = false, run = 0, utterances = [];
 
-function pickVoice() {
-  const v = synth.getVoices().filter(x => /^en/i.test(x.lang));
-  return v.find(x => x.default) || v.find(x => /en[-_]US/i.test(x.lang)) || v[0] || null;
+function clearHighlight() {
+  for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
 }
 
 function startReading() {
   if (!synth) return;
-  synth.cancel();
-  queue = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
+  const id = ++run;
+  const items = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
   reading = true;
   $('say').textContent = 'Stop';
-  speakNext();
-}
-
-function speakNext() {
-  for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
-  const item = queue.shift();
-  if (!reading || !item) { stopReading(); return; }
-  if (item.el) item.el.classList.add('now');
-  const u = new SpeechSynthesisUtterance(item.text);
-  const voice = pickVoice();
-  if (voice) u.voice = voice;
-  u.lang = voice ? voice.lang : 'en-US';
-  u.rate = 0.92;
-  u.onend = speakNext;
-  u.onerror = stopReading;
-  synth.speak(u);
+  if (synth.paused) synth.resume();
+  utterances = items.map((item, n) => {
+    const u = new SpeechSynthesisUtterance(item.text);
+    u.lang = 'en-US';
+    u.rate = 0.95;
+    u.onstart = () => { if (id !== run) return; clearHighlight(); if (item.el) item.el.classList.add('now'); };
+    u.onend = () => { if (id === run && n === items.length - 1) stopReading(); };
+    u.onerror = e => { if (id === run && e.error !== 'canceled' && e.error !== 'interrupted') stopReading(); };
+    return u;
+  });
+  for (const u of utterances) synth.speak(u);
 }
 
 function stopReading() {
+  run++;
   reading = false;
-  queue = [];
-  if (synth) synth.cancel();
-  for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
+  if (synth && (synth.speaking || synth.pending)) synth.cancel();
+  clearHighlight();
   $('say').textContent = 'Read aloud';
 }
 
 if (!synth || !window.SpeechSynthesisUtterance) { $('say').style.display = 'none'; $('nosay').style.display = 'block'; }
-else synth.getVoices();
 
 $('mKids').onclick = () => { state.mode = 'kids'; startStory(nextStoryIndex()); };
 $('mClassic').onclick = () => { state.mode = 'classic'; startStory(nextStoryIndex()); };
