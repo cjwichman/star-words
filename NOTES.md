@@ -20,7 +20,12 @@ Fill-in-the-blank story game for kids. Part of the retro-space suite.
 - Two modes. Kids shows the grammar term, a plain hint, four suggested words, and a random-word button. Classic shows the grammar term only.
 - Stories are dealt from a shuffled deck saved in localStorage (`starwords.deck`), so none repeats until all have come up.
 - Filled words are capitalized at the start of a sentence, and "a" becomes "an" before a vowel.
-- Read-aloud uses the Web Speech API (`speechSynthesis`), one sentence per utterance, all queued inside the tap handler, with the current sentence highlighted. For the iPhone ringer switch, the audio session is set to "playback" and a silent looping clip plays while reading. A status line under the button reports when no speech starts within three seconds.
+- Read-aloud uses a neural voice: Piper (`en_US-hfc_female-medium`) running in a Web Worker with onnxruntime-web. The worker source sits in the `voiceWorker` script block and starts from a Blob.
+- Voice files load at run time from Hugging Face (model, 63 MB), jsDelivr (phonemizer, 18 MB), and cdnjs (onnxruntime, 11 MB). The model and phonemizer are kept in the Cache API (`starwords-voice-v1`), so the download happens once per device.
+- Each sentence is synthesized to a WAV clip and played through one `<audio>` element. A silent loop starts in the tap handler so later clips may play. This path is not muted by the iPhone ringer switch.
+- The voice is changed by editing `VOICE` in the worker. Voice ids are listed at huggingface.co/diffusionstudio/piper-voices.
+- If the voice cannot load, the next tap uses the phone's built-in speech (`speechSynthesis`), which the ringer switch does mute.
+- Kids-mode suggestions skip words already used in the current story.
 - No sound effects.
 
 ## Regenerating icons

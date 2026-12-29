@@ -16,11 +16,11 @@
 <style>
 :root{--bg:#090912;--fill:#151528;--line:#2a2a48;--ink:#eeeef6;--dim:#8d8eab;--cyan:#4de2ff;--lime:#c8ff5a;--mag:#ff5ad6}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0}
+html,body{margin:0;overscroll-behavior:none}
 body{font-family:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 #stars{position:fixed;top:0;left:0;z-index:0;pointer-events:none}
-main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:14px 16px 28px}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:calc(56px + env(safe-area-inset-top,0px)) 16px 28px}
 .screen{display:none}
 .screen.on{display:block}
 .btn{border-radius:12px;padding:13px 16px;font-size:1.05rem;font-weight:500;background:var(--fill);border:1px solid var(--line)}
@@ -37,7 +37,7 @@ main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:14px 16px
 
 <!-- Home -->
 <style>
-#home.on{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100vh - 42px);min-height:calc(100dvh - 42px);gap:12px}
+#home.on{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100vh - 170px);min-height:calc(100dvh - 170px);gap:12px}
 h1{font-size:2.9rem;line-height:1;margin:0 0 24px;font-weight:700;letter-spacing:-.03em;text-align:center}
 h1 span{color:var(--cyan)}
 #home .btn{width:100%;max-width:300px;text-align:center;font-size:1.2rem;padding:17px 18px}
@@ -214,29 +214,164 @@ Outdoors|Snail Mail|I wrote a letter to my friend [name] in [place]. I drew a [a
 Outdoors|Stargazing|Last night we lay on a [adj] blanket and looked at the stars. I counted [num] of them. One group of stars looked like a [animal] holding a [noun]. Another looked like a giant [body]. A shooting star went by, and I wished for [plural]. Something in the grass went [sound]. Dad passed around some [food]. The moon looked [color], and [name] said it was time to [verb].
 </script>
 
+<!-- Source of the voice worker. It is started from a Blob so the page stays a single file. -->
+<script type="text/plain" id="voiceWorker">
+// Neural voice worker. Runs the Piper text-to-speech model (ONNX) with a WebAssembly phonemizer.
+// Messages in:  {type:'load'}  {type:'speak', id, text}
+// Messages out: {type:'progress', loaded, total}  {type:'ready'}  {type:'audio', id, wav}  {type:'error', id, message}
+const HF = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/';
+const VOICE = 'en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx';
+const ORT = 'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/';
+const GLUE = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.5/dist/piper-o91UDS6e.js';
+const PHON = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+const CACHE = 'starwords-voice-v1';
+// Approximate download sizes in bytes, used for the progress figure when a server sends no length.
+const SIZE = {model: 63149198, data: 18077249};
+
+let ready = null, config, session, createPhonemize, phonWasm, phonData;
+const got = {model: 0, data: 0};
+
+function report() {
+  postMessage({type: 'progress', loaded: got.model + got.data, total: SIZE.model + SIZE.data});
+}
+
+// Fetches a file through the Cache API so the large downloads happen once per device.
+async function cached(url, key) {
+  let cache = null;
+  try { cache = await caches.open(CACHE); } catch (e) {}
+  let res = cache && await cache.match(url);
+  if (!res) {
+    res = await fetch(url);
+    if (!res.ok) throw new Error('Download failed (' + res.status + '): ' + url);
+    if (cache) { try { await cache.put(url, res.clone()); } catch (e) {} }
+  }
+  if (!key || !res.body) {
+    const buf = await res.arrayBuffer();
+    if (key) { got[key] = SIZE[key]; report(); }
+    return buf;
+  }
+  const reader = res.body.getReader(), chunks = [];
+  let n = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    n += value.length;
+    got[key] = Math.min(n, SIZE[key]);
+    report();
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  got[key] = SIZE[key];
+  report();
+  return out.buffer;
+}
+
+async function load() {
+  importScripts(ORT + 'ort.wasm.min.js');
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = ORT;
+  const [glue, wasm, data, cfg, model] = await Promise.all([
+    import(GLUE),
+    cached(PHON + '.wasm'),
+    cached(PHON + '.data', 'data'),
+    cached(HF + VOICE + '.json'),
+    cached(HF + VOICE, 'model')
+  ]);
+  createPhonemize = glue.createPiperPhonemize;
+  phonWasm = wasm;
+  phonData = data;
+  config = JSON.parse(new TextDecoder().decode(cfg));
+  session = await ort.InferenceSession.create(model, {executionProviders: ['wasm']});
+}
+
+// Text to phoneme ids. The phonemizer prints one JSON line per sentence it finds, so all lines are joined.
+async function phonemize(text) {
+  const ids = [];
+  const mod = await createPhonemize({
+    print: line => { try { ids.push(...JSON.parse(line).phoneme_ids); } catch (e) {} },
+    printErr: () => {},
+    wasmBinary: phonWasm,
+    getPreloadedPackage: () => phonData,
+    locateFile: name => PHON + (name.endsWith('.data') ? '.data' : '.wasm')
+  });
+  mod.callMain(['-l', config.espeak.voice, '--input', JSON.stringify([{text: text.trim()}]), '--espeak_data', '/espeak-ng-data']);
+  return ids;
+}
+
+function wav(pcm, rate) {
+  const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); view.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  str(36, 'data'); view.setUint32(40, pcm.length * 2, true);
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+  const gain = peak ? Math.min(4, 0.9 / peak) : 1;
+  for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * gain)) * 32767, true);
+  return view.buffer;
+}
+
+async function speak(text) {
+  const ids = await phonemize(text);
+  if (!ids.length) throw new Error('Nothing to say');
+  const inf = config.inference;
+  const feeds = {
+    input: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
+    input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)])),
+    scales: new ort.Tensor('float32', Float32Array.from([inf.noise_scale, inf.length_scale, inf.noise_w]))
+  };
+  if (Object.keys(config.speaker_id_map || {}).length) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]));
+  const out = await session.run(feeds);
+  return wav(out.output.data, config.audio.sample_rate);
+}
+
+// Requests are handled one at a time, in order.
+let chain = Promise.resolve();
+onmessage = e => {
+  const m = e.data;
+  if (m.type === 'load') {
+    ready = ready || load();
+    ready.then(() => postMessage({type: 'ready'}), err => { ready = null; postMessage({type: 'error', message: String(err && err.message || err)}); });
+  } else if (m.type === 'speak') {
+    chain = chain.then(async () => {
+      try {
+        await ready;
+        const buf = await speak(m.text);
+        postMessage({type: 'audio', id: m.id, wav: buf}, [buf]);
+      } catch (err) {
+        postMessage({type: 'error', id: m.id, message: String(err && err.message || err)});
+      }
+    });
+  }
+};
+</script>
+
 <script>
 'use strict';
 
 // Blank types: classic label, kids hint, and the word bank behind the kids suggestions.
 const TYPES = {
-  adj:    {c:'Adjective', h:'A describing word, like slimy or giant.', w:'slimy giant sparkly stinky fuzzy grumpy wobbly tiny crunchy sleepy squishy loud bumpy soggy fancy itchy goofy sticky'},
-  noun:   {c:'Noun', h:'A thing, like sock or toaster.', w:'toaster sock banana bucket trombone pillow toilet spoon cactus shoe umbrella pickle backpack potato ladder pancake'},
-  plural: {c:'Plural noun', h:'More than one thing, like socks or noodles.', w:'socks noodles marbles pickles boogers bubbles buttons potatoes robots pancakes toenails worms rocks spoons jellybeans'},
-  verb:   {c:'Verb', h:'An action word, like wiggle or hop.', w:'wiggle burp dance hop sneeze giggle snore spin yodel tiptoe zoom flop wobble juggle'},
-  ving:   {c:'Verb ending in -ing', h:'An action word that ends in -ing, like dancing.', w:'wiggling burping dancing hopping sneezing giggling snoring spinning yodeling tiptoeing juggling flopping'},
-  ved:    {c:'Verb, past tense', h:'An action that already happened, like hopped.', w:'wiggled burped danced hopped sneezed giggled tiptoed zoomed flopped wobbled yodeled tumbled'},
-  adv:    {c:'Adverb', h:'A word for how something is done. Most end in -ly, like slowly.', w:'slowly loudly sneakily happily grumpily wildly quietly bravely sleepily quickly politely clumsily'},
-  num:    {c:'Number', h:'Any number, big or small.', w:'3,7,12,42,99,100,1000,a million,8,500'},
-  color:  {c:'Color', h:'Any color, like purple.', w:'purple,green,orange,pink,neon yellow,turquoise,silver,polka-dotted,rainbow,brown'},
-  animal: {c:'Animal', h:'Any animal, like llama.', w:'llama penguin hamster octopus skunk platypus sloth chicken walrus hedgehog goat narwhal frog'},
-  food:   {c:'Food', h:'Something to eat, like spaghetti.', w:'spaghetti,pickles,broccoli,oatmeal,nachos,pudding,burritos,mashed potatoes,jelly beans,cheese,pancakes,tofu'},
-  place:  {c:'Place', h:'Somewhere to go, like the zoo.', w:'the moon,the dentist,Grandma\'s house,the zoo,Antarctica,the bathtub,the library,a volcano,the grocery store,Mars'},
-  name:   {c:'Name of a person', h:'A name. Use a real one or make one up.', w:'Bob,Zelda,Captain Pickles,Gus,Mabel,Fluffy,Otis,Princess Noodle,Ziggy,Bubbles'},
-  body:   {c:'Part of the body', h:'A body part, like elbow or nose.', w:'elbow,nose,belly button,big toe,knee,ear,eyebrow,chin,armpit,tongue,pinky'},
-  exclaim:{c:'Exclamation', h:'Something to shout when surprised, like Yikes.', w:'Yikes,Holy guacamole,Whoa,Uh-oh,Hooray,Zoinks,Great googly moogly,Oh no,Wowzers,Yippee'},
-  sound:  {c:'Silly sound', h:'A made-up noise, like boing.', w:'boing,splat,honk,kaboom,blorp,zzzip,toot,squish,beep boop,whoosh'}
+  adj:    {c:'Adjective', h:'A describing word, like slimy or giant.', w:'slimy,giant,sparkly,stinky,fuzzy,grumpy,wobbly,tiny,crunchy,sleepy,squishy,loud,bumpy,soggy,fancy,itchy,goofy,sticky,lumpy,hairy,greasy,shiny,crusty,bouncy,moldy,invisible,enormous,rubbery,spicy,frozen,wrinkly,dusty,noisy,smelly,fluffy,cranky,jiggly,gooey,prickly,rusty,mushy,haunted,squeaky,damp,ticklish,lopsided,soapy,ancient'},
+  noun:   {c:'Noun', h:'A thing, like sock or toaster.', w:'toaster,sock,banana,bucket,trombone,pillow,toilet,spoon,cactus,shoe,umbrella,pickle,backpack,potato,ladder,pancake,lawnmower,doorknob,mustache,kazoo,refrigerator,toothbrush,tuba,sandwich,wheelbarrow,bathtub,mitten,snowman,traffic cone,lunchbox,couch,trampoline,garden hose,marshmallow,vacuum,flashlight,shopping cart,donut,teapot,skateboard,mailbox,pineapple,blender,wig,coconut,canoe,lamp,burrito'},
+  plural: {c:'Plural noun', h:'More than one thing, like socks or noodles.', w:'socks,noodles,marbles,pickles,boogers,bubbles,buttons,potatoes,robots,pancakes,toenails,worms,rocks,spoons,jellybeans,bananas,underpants,kazoos,cupcakes,snowballs,mittens,crayons,doorknobs,lightbulbs,mustaches,eyeballs,pretzels,tubas,flip-flops,waffles,balloons,toasters,pine cones,sprinkles,shoelaces,rubber ducks,gumballs,bricks,acorns,sandwiches,toothbrushes,coconuts,pillows,cactuses,puddles'},
+  verb:   {c:'Verb', h:'An action word, like wiggle or hop.', w:'wiggle,burp,dance,hop,sneeze,giggle,snore,spin,yodel,tiptoe,zoom,flop,wobble,juggle,gallop,slither,somersault,hiccup,moonwalk,shimmy,stomp,twirl,crawl,skip,waddle,bounce,scoot,flap,squawk,whistle,cartwheel,snort,tumble,gargle,march,boogie,wink,shiver,drool,hum'},
+  ving:   {c:'Verb ending in -ing', h:'An action word that ends in -ing, like dancing.', w:'wiggling,burping,dancing,hopping,sneezing,giggling,snoring,spinning,yodeling,tiptoeing,zooming,flopping,wobbling,juggling,galloping,slithering,somersaulting,hiccuping,moonwalking,shimmying,stomping,twirling,crawling,skipping,waddling,bouncing,scooting,flapping,squawking,whistling,cartwheeling,snorting,tumbling,gargling,marching,boogieing,winking,shivering,drooling,humming'},
+  ved:    {c:'Verb, past tense', h:'An action that already happened, like hopped.', w:'wiggled,burped,danced,hopped,sneezed,giggled,snored,spun,yodeled,tiptoed,zoomed,flopped,wobbled,juggled,galloped,slithered,somersaulted,hiccuped,moonwalked,shimmied,stomped,twirled,crawled,skipped,waddled,bounced,scooted,flapped,squawked,whistled,cartwheeled,snorted,tumbled,gargled,marched,boogied,winked,shivered,drooled,hummed'},
+  adv:    {c:'Adverb', h:'A word for how something is done. Most end in -ly, like slowly.', w:'slowly,loudly,sneakily,happily,grumpily,wildly,quietly,bravely,sleepily,quickly,politely,clumsily,nervously,proudly,suspiciously,gracefully,angrily,dramatically,carefully,lazily,cheerfully,rudely,backwards,sideways,mysteriously,awkwardly,joyfully,stubbornly,gently,frantically,calmly,secretly,hungrily,foolishly,eagerly,majestically'},
+  num:    {c:'Number', h:'Any number, big or small.', w:'2,3,4,6,7,8,11,12,13,17,19,22,42,50,64,88,99,100,101,250,365,500,777,1000,3000,9999,a million,a billion,a zillion,one half'},
+  color:  {c:'Color', h:'Any color, like purple.', w:'purple,green,orange,pink,neon yellow,turquoise,silver,polka-dotted,rainbow,brown,gold,lime green,hot pink,teal,maroon,striped,glittery,sky blue,mustard yellow,plaid,lavender,bright red,beige,navy blue,peach,magenta,olive green,see-through,glow-in-the-dark,zebra-striped'},
+  animal: {c:'Animal', h:'Any animal, like llama.', w:'llama,penguin,hamster,octopus,skunk,platypus,sloth,chicken,walrus,hedgehog,goat,narwhal,frog,armadillo,flamingo,wombat,moose,raccoon,jellyfish,ostrich,porcupine,donkey,lobster,gorilla,kangaroo,turkey,yak,pelican,beaver,chipmunk,manatee,iguana,otter,possum,hippo,squid,pigeon,alpaca,toad,bat,capybara,seagull,snail,weasel,baboon'},
+  food:   {c:'Food', h:'Something to eat, like spaghetti.', w:'spaghetti,pickles,broccoli,oatmeal,nachos,pudding,burritos,mashed potatoes,jelly beans,cheese,pancakes,tofu,guacamole,waffles,popcorn,macaroni,ketchup,yogurt,pizza,cottage cheese,sauerkraut,pretzels,peanut butter,cabbage,ravioli,mustard,marshmallows,lasagna,coleslaw,cereal,gravy,beans,tacos,applesauce,noodles,cream cheese,onions,french fries,salsa,hummus,grits,whipped cream,cornbread,queso,lima beans'},
+  place:  {c:'Place', h:'Somewhere to go, like the zoo.', w:'the moon,the dentist,Grandma\'s house,the zoo,Antarctica,the bathtub,the library,a volcano,the grocery store,Mars,the bowling alley,Canada,the car wash,a haunted house,the bottom of the ocean,Ohio,the principal\'s office,a pirate ship,the laundromat,the North Pole,a swamp,the post office,Paris,the gas station,the school cafeteria,a treehouse,the basement,a cornfield,the desert,the airport,Florida,a cave,the mall,the jungle,the roof,a donut shop'},
+  name:   {c:'Name of a person', h:'A name. Use a real one or make one up.', w:'Bob,Zelda,Pickles,Gus,Mabel,Fluffy,Otis,Noodle,Ziggy,Bubbles,Larry,Hank,Doris,Waffles,Pepper,Whiskers,Agnes,Big Steve,Olive,Beans,Frank,Lulu,Barnaby,Dot,Cornelius,Peanut,Gertrude,Rocco,Mildred,Wobble,Winston,Fuzzy,Earl,Trixie,Norbert,Biscuit,Wanda,Old Pete,Sprinkles,Mortimer'},
+  body:   {c:'Part of the body', h:'A body part, like elbow or nose.', w:'elbow,nose,belly button,big toe,knee,ear,eyebrow,chin,armpit,tongue,pinky,ankle,forehead,thumb,shoulder,heel,earlobe,nostril,knuckle,shin,belly,neck,wrist,cheek,hip,left foot,funny bone,tooth,eyelash,kneecap,back,toenail,head,tummy,lip,spine'},
+  exclaim:{c:'Exclamation', h:'Something to shout when surprised, like Yikes.', w:'Yikes,Holy guacamole,Whoa,Uh-oh,Hooray,Zoinks,Great googly moogly,Oh no,Wowzers,Yippee,Good grief,Holy moly,Bananas,Shiver me timbers,Yowza,Jeepers,Egad,Cowabunga,Oh snap,Leaping lizards,Hot diggity,Phooey,Aw nuts,Blimey,Ta-da,Gadzooks,Sweet potato,Oopsie,Great Scott,Woo-hoo,Fiddlesticks,Rats,Whoopsie daisy,Holy cannoli,Yee-haw,Crikey'},
+  sound:  {c:'Silly sound', h:'A made-up noise, like boing.', w:'boing,splat,honk,kaboom,blorp,zzzip,toot,squish,beep boop,whoosh,kerplunk,thwack,bonk,sproing,glug glug,fwoosh,ding,crunch,squeak,wah wah,plop,zap,clang,burp,vroom,quack,pffft,tick tock,moo,whomp,sizzle,bloop,ka-ching,ribbit,clonk,achoo'}
 };
-for (const t of Object.values(TYPES)) t.w = t.w.split(t.w.includes(',') ? ',' : ' ');
+for (const t of Object.values(TYPES)) t.w = t.w.split(',');
 
 // Each story becomes alternating text parts and slot indexes, plus the list of prompts.
 const STORIES = document.getElementById('data').textContent.trim().split('\n').map(line => {
@@ -305,7 +440,7 @@ function renderPrompt() {
   const ideas = $('ideas');
   ideas.textContent = '';
   if (kids) {
-    const bank = type.w.slice().sort(() => Math.random() - .5).slice(0, 4);
+    const bank = fresh(type.w).sort(() => Math.random() - .5).slice(0, 4);
     for (const w of bank) addIdea(w, w, '');
     addIdea('Random', null, 'dice');
   }
@@ -313,12 +448,19 @@ function renderPrompt() {
   if (!kids) $('word').focus();
 }
 
+// Words from a bank that are not already an answer in the current story.
+function fresh(bank) {
+  const used = state.answers.map(a => String(a || '').toLowerCase());
+  const left = bank.filter(w => !used.includes(w.toLowerCase()));
+  return left.length >= 4 ? left : bank.slice();
+}
+
 function addIdea(text, word, cls) {
   const b = document.createElement('button');
   b.textContent = text;
   b.className = cls;
   b.onclick = () => {
-    $('word').value = word || pick(TYPES[STORIES[state.story].prompts[state.pos]].w);
+    $('word').value = word || pick(fresh(TYPES[STORIES[state.story].prompts[state.pos]].w));
     syncNext();
   };
   $('ideas').appendChild(b);
@@ -340,6 +482,8 @@ function renderStory() {
   $('sTopic').textContent = s.topic;
   $('sTitle').textContent = s.title;
   box.textContent = '';
+  note('');
+  if (canNeural && store.get('voice') && !voice.failed) loadVoice().catch(() => {});
 
   // Pass 1: fill the blanks, fixing capitals and "a" versus "an".
   const flat = [];
@@ -377,67 +521,155 @@ function newSentence(box) {
   return el;
 }
 
-// Read aloud with the Web Speech API. Notes for iOS:
-// - Every sentence is queued inside the tap handler. Calls to speak() made later, outside a tap, can be dropped.
-// - cancel() runs only when something is queued, and never right before speak(). That sequence can cancel the new speech too.
-// - No voice is set. The system default for en-US is used, because the iOS voice list includes novelty voices.
-// - The utterances are kept in an array so they are not garbage-collected before their events fire.
-const synth = window.speechSynthesis;
-let reading = false, run = 0, utterances = [], started = false, lastError = '';
+// Read aloud.
+// Main path: a neural voice (Piper) running in a Web Worker. Each sentence comes back as a WAV clip and plays
+// through one <audio> element. iOS does not mute <audio> with the ringer switch, and an element that was
+// started inside a tap may keep playing new clips afterwards, so a silent loop starts in the tap handler.
+// Fallback: the phone's built-in speech, used when the voice files cannot load. The ringer switch mutes it.
+const SILENCE = 'data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+const player = new Audio();
+player.setAttribute('playsinline', '');
+const synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+const canNeural = !!(window.Worker && window.WebAssembly && window.BigInt64Array);
+const voice = {worker: null, loading: null, ready: false, failed: false, jobs: {}, seq: 0, onprogress: null, cancel: null};
+let reading = false, run = 0, utterances = [];
 
-// With the iPhone ringer switch on silent, speech makes no sound and reports no error. Two workarounds:
-// the audio session is set to "playback" where the browser allows that, and a silent looping clip plays
-// while reading, which moves the page out of the category that the ringer switch mutes.
-const hush = new Audio('data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==');
-hush.loop = true;
-hush.setAttribute('playsinline', '');
-
-function unmute() {
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  try { const p = hush.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
-}
+function note(text) { $('sayNote').textContent = text; }
 
 function clearHighlight() {
   for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
 }
 
-function startReading() {
-  if (!synth) return;
-  const id = ++run;
-  const items = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
-  reading = true;
-  started = false;
-  lastError = '';
-  $('sayNote').textContent = '';
-  $('say').textContent = 'Stop';
-  unmute();
+// Starts the worker and downloads the voice. About 90 MB on first use, then served from the Cache API.
+function loadVoice() {
+  if (voice.loading) return voice.loading;
+  voice.loading = new Promise((resolve, reject) => {
+    const w = new Worker(URL.createObjectURL(new Blob([$('voiceWorker').textContent], {type: 'text/javascript'})));
+    voice.worker = w;
+    w.onmessage = e => {
+      const m = e.data, job = voice.jobs[m.id];
+      if (m.type === 'progress') { if (voice.onprogress) voice.onprogress(m.loaded / m.total); }
+      else if (m.type === 'ready') { voice.ready = true; store.set('voice', 1); resolve(); }
+      else if (m.type === 'audio') { delete voice.jobs[m.id]; if (job) job.resolve(URL.createObjectURL(new Blob([m.wav], {type: 'audio/wav'}))); }
+      else if (m.type === 'error' && job) { delete voice.jobs[m.id]; job.reject(new Error(m.message)); }
+      else if (m.type === 'error') reject(new Error(m.message));
+    };
+    w.onerror = e => reject(new Error(e.message || 'worker error'));
+    w.postMessage({type: 'load'});
+  });
+  voice.loading.catch(() => { voice.failed = true; });
+  return voice.loading;
+}
+
+function synthesize(text) {
+  return new Promise((resolve, reject) => {
+    const id = ++voice.seq;
+    voice.jobs[id] = {resolve, reject};
+    voice.worker.postMessage({type: 'speak', id, text});
+  });
+}
+
+function playSilence() {
+  player.loop = true;
+  player.src = SILENCE;
+  const p = player.play();
+  if (p && p.catch) p.catch(() => {});
+}
+
+// Plays one clip and resolves when it ends, fails, or reading is stopped.
+function playClip(url) {
+  return new Promise(resolve => {
+    const done = () => { player.onended = player.onerror = null; voice.cancel = null; resolve(); };
+    voice.cancel = done;
+    player.onended = done;
+    player.onerror = done;
+    player.loop = false;
+    player.src = url;
+    const p = player.play();
+    if (p && p.catch) p.catch(done);
+  });
+}
+
+async function readNeural(id, items) {
+  try {
+    if (!voice.ready) {
+      note('Loading voice');
+      voice.onprogress = f => { if (id === run) note('Loading voice ' + Math.floor(f * 100) + '%. About 90 MB the first time.'); };
+    }
+    await loadVoice();
+    if (id !== run) return;
+    note('');
+    // The next sentence is synthesized while the current one plays.
+    let next = synthesize(items[0].text);
+    for (let n = 0; n < items.length; n++) {
+      const url = await next;
+      next = n + 1 < items.length ? synthesize(items[n + 1].text) : null;
+      if (next) next.catch(() => {});
+      if (id !== run) { URL.revokeObjectURL(url); if (next) next.then(u => URL.revokeObjectURL(u), () => {}); return; }
+      clearHighlight();
+      if (items[n].el) items[n].el.classList.add('now');
+      await playClip(url);
+      URL.revokeObjectURL(url);
+      if (id !== run) { if (next) next.then(u => URL.revokeObjectURL(u), () => {}); return; }
+      if (next) playSilence();
+    }
+    stopReading();
+  } catch (e) {
+    voice.failed = true;
+    if (id === run) {
+      stopReading();
+      note(synth ? 'The voice could not load. Tap Read aloud again for the built-in voice.' : 'The voice could not load.');
+    }
+  }
+}
+
+// Built-in speech. Notes for iOS: every sentence is queued inside the tap handler, cancel() never runs right
+// before speak(), no voice is set, and the utterances are kept in an array so they are not garbage-collected.
+function readSystem(id, items) {
+  let started = false, lastError = '';
   if (synth.paused) synth.resume();
-  // If nothing has started after three seconds, say so on the page along with whatever the browser reported.
   setTimeout(() => {
-    if (id === run && !started) $('sayNote').textContent = 'No speech started. Check the ringer switch and volume. (' + (lastError || 'no error') + ', ' + synth.getVoices().length + ' voices)';
+    if (id === run && !started) note('No speech started. Check the ringer switch and volume. (' + (lastError || 'no error') + ')');
   }, 3000);
   utterances = items.map((item, n) => {
     const u = new SpeechSynthesisUtterance(item.text);
     u.lang = 'en-US';
     u.rate = 0.95;
-    u.onstart = () => { if (id !== run) return; started = true; $('sayNote').textContent = ''; clearHighlight(); if (item.el) item.el.classList.add('now'); };
+    u.onstart = () => { if (id !== run) return; started = true; note(''); clearHighlight(); if (item.el) item.el.classList.add('now'); };
     u.onend = () => { if (id === run && n === items.length - 1) stopReading(); };
-    u.onerror = e => { if (id !== run) return; lastError = e.error || 'error'; if (e.error !== 'canceled' && e.error !== 'interrupted') { stopReading(); $('sayNote').textContent = 'Read aloud failed: ' + lastError; } };
+    u.onerror = e => { if (id !== run) return; lastError = e.error || 'error'; if (e.error !== 'canceled' && e.error !== 'interrupted') { stopReading(); note('Read aloud failed: ' + lastError); } };
     return u;
   });
   for (const u of utterances) synth.speak(u);
 }
 
+function startReading() {
+  const id = ++run;
+  const items = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
+  reading = true;
+  note('');
+  $('say').textContent = 'Stop';
+  if (canNeural && !voice.failed) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    playSilence();
+    readNeural(id, items);
+  } else if (synth) {
+    readSystem(id, items);
+  }
+}
+
 function stopReading() {
   run++;
   reading = false;
+  const cancel = voice.cancel;
+  if (cancel) cancel();
+  try { player.pause(); } catch (e) {}
   if (synth && (synth.speaking || synth.pending)) synth.cancel();
-  try { hush.pause(); } catch (e) {}
   clearHighlight();
   $('say').textContent = 'Read aloud';
 }
 
-if (!synth || !window.SpeechSynthesisUtterance) { $('say').style.display = 'none'; $('nosay').style.display = 'block'; }
+if (!canNeural && !synth) { $('say').style.display = 'none'; $('nosay').style.display = 'block'; }
 
 $('mKids').onclick = () => { state.mode = 'kids'; startStory(nextStoryIndex()); };
 $('mClassic').onclick = () => { state.mode = 'classic'; startStory(nextStoryIndex()); };
