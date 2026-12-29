@@ -37,11 +37,10 @@ main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:14px 16px
 
 <!-- Home -->
 <style>
-#home.on{display:flex;flex-direction:column;justify-content:center;min-height:calc(100vh - 42px);min-height:calc(100dvh - 42px);gap:12px}
-h1{font-size:2.9rem;line-height:1;margin:0 0 22px;font-weight:700;letter-spacing:-.03em}
+#home.on{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100vh - 42px);min-height:calc(100dvh - 42px);gap:12px}
+h1{font-size:2.9rem;line-height:1;margin:0 0 24px;font-weight:700;letter-spacing:-.03em;text-align:center}
 h1 span{color:var(--cyan)}
-#home .btn{text-align:left;font-size:1.25rem;padding:18px 18px;display:flex;justify-content:space-between}
-#home .btn::after{content:"\2192";color:var(--dim)}
+#home .btn{width:100%;max-width:300px;text-align:center;font-size:1.2rem;padding:17px 18px}
 </style>
 <section id="home" class="screen on">
   <h1>Star<span>&#9733;</span>Words</h1>
@@ -90,7 +89,9 @@ h1 span{color:var(--cyan)}
 #text .s.now{background:#4de2ff22;border-radius:4px;box-shadow:0 0 0 3px #4de2ff22}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px}
 .acts .wide{grid-column:1/-1}
-#nosay{color:var(--dim);font-size:.9rem;display:none}
+#nosay,#sayNote{color:var(--dim);font-size:.9rem;text-align:center}
+#nosay{display:none}
+#sayNote:empty{display:none}
 #homeBtn{justify-self:center}
 </style>
 <section id="story" class="screen">
@@ -100,6 +101,7 @@ h1 span{color:var(--cyan)}
   <div class="acts">
     <button class="btn go wide" id="say">Read aloud</button>
     <div id="nosay" class="wide">This browser cannot read aloud.</div>
+    <div id="sayNote" class="wide"></div>
     <button class="btn" id="again">New story</button>
     <button class="btn" id="redo">Start over</button>
     <button class="link wide" id="homeBtn">Home</button>
@@ -381,7 +383,19 @@ function newSentence(box) {
 // - No voice is set. The system default for en-US is used, because the iOS voice list includes novelty voices.
 // - The utterances are kept in an array so they are not garbage-collected before their events fire.
 const synth = window.speechSynthesis;
-let reading = false, run = 0, utterances = [];
+let reading = false, run = 0, utterances = [], started = false, lastError = '';
+
+// With the iPhone ringer switch on silent, speech makes no sound and reports no error. Two workarounds:
+// the audio session is set to "playback" where the browser allows that, and a silent looping clip plays
+// while reading, which moves the page out of the category that the ringer switch mutes.
+const hush = new Audio('data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==');
+hush.loop = true;
+hush.setAttribute('playsinline', '');
+
+function unmute() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  try { const p = hush.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
 
 function clearHighlight() {
   for (const el of document.querySelectorAll('#text .now')) el.classList.remove('now');
@@ -392,15 +406,23 @@ function startReading() {
   const id = ++run;
   const items = [{text: $('sTitle').textContent, el: null}].concat([...document.querySelectorAll('#text .s')].filter(el => el.textContent.trim()).map(el => ({text: el.textContent, el})));
   reading = true;
+  started = false;
+  lastError = '';
+  $('sayNote').textContent = '';
   $('say').textContent = 'Stop';
+  unmute();
   if (synth.paused) synth.resume();
+  // If nothing has started after three seconds, say so on the page along with whatever the browser reported.
+  setTimeout(() => {
+    if (id === run && !started) $('sayNote').textContent = 'No speech started. Check the ringer switch and volume. (' + (lastError || 'no error') + ', ' + synth.getVoices().length + ' voices)';
+  }, 3000);
   utterances = items.map((item, n) => {
     const u = new SpeechSynthesisUtterance(item.text);
     u.lang = 'en-US';
     u.rate = 0.95;
-    u.onstart = () => { if (id !== run) return; clearHighlight(); if (item.el) item.el.classList.add('now'); };
+    u.onstart = () => { if (id !== run) return; started = true; $('sayNote').textContent = ''; clearHighlight(); if (item.el) item.el.classList.add('now'); };
     u.onend = () => { if (id === run && n === items.length - 1) stopReading(); };
-    u.onerror = e => { if (id === run && e.error !== 'canceled' && e.error !== 'interrupted') stopReading(); };
+    u.onerror = e => { if (id !== run) return; lastError = e.error || 'error'; if (e.error !== 'canceled' && e.error !== 'interrupted') { stopReading(); $('sayNote').textContent = 'Read aloud failed: ' + lastError; } };
     return u;
   });
   for (const u of utterances) synth.speak(u);
@@ -410,6 +432,7 @@ function stopReading() {
   run++;
   reading = false;
   if (synth && (synth.speaking || synth.pending)) synth.cancel();
+  try { hush.pause(); } catch (e) {}
   clearHighlight();
   $('say').textContent = 'Read aloud';
 }

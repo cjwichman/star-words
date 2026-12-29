@@ -20,7 +20,7 @@ Fill-in-the-blank story game for kids. Part of the retro-space suite.
 - Two modes. Kids shows the grammar term, a plain hint, four suggested words, and a random-word button. Classic shows the grammar term only.
 - Stories are dealt from a shuffled deck saved in localStorage (`starwords.deck`), so none repeats until all have come up.
 - Filled words are capitalized at the start of a sentence, and "a" becomes "an" before a vowel.
-- Read-aloud uses the Web Speech API (`speechSynthesis`), one sentence per utterance, all queued inside the tap handler, with the current sentence highlighted. On iPhone the ringer switch must be on.
+- Read-aloud uses the Web Speech API (`speechSynthesis`), one sentence per utterance, all queued inside the tap handler, with the current sentence highlighted. For the iPhone ringer switch, the audio session is set to "playback" and a silent looping clip plays while reading. A status line under the button reports when no speech starts within three seconds.
 - No sound effects.
 
 ## Regenerating icons
